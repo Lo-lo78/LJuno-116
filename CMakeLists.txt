@@ -54,6 +54,7 @@ target_sources(LJuno116 PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginProcessor.h
     Source/MidiStepEntryQueue.h
+    Source/MidiCommandRouter.h
     Source/ParameterCatalog.cpp
     Source/ParameterCatalog.h
     Source/PresetManager.cpp
@@ -150,3 +151,8 @@ add_test(NAME LJunoParameterKeyboardTest COMMAND LJunoParameterKeyboardTest)
 if(LJUNO_BUILD_SMOKE_TEST)
     add_test(NAME LJunoShortcutSettings COMMAND LJuno116SmokeTest --shortcut-settings-test)
 endif()
+
+# TEST145: portable MIDI command decoder, scoped routing and paired note filtering.
+add_executable(LJunoMidiCommandRouterTest Tests/MidiCommandRouterTests.cpp)
+target_compile_features(LJunoMidiCommandRouterTest PRIVATE cxx_std_20)
+add_test(NAME LJunoMidiCommandRouterTest COMMAND LJunoMidiCommandRouterTest)

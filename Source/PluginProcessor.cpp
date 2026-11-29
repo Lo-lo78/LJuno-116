@@ -823,6 +823,8 @@ void LJuno116AudioProcessor::handleSequencerParameterChanged (const juce::String
 
 void LJuno116AudioProcessor::prepareToPlay (double sampleRate, int maximumBlockSize)
 {
+    midiCommandScratch.ensureSize (65536);
+    midiCommandRouter.resetAudioState();
     synthEngine.prepare (sampleRate);
     syncLinkedFilterCutoff (false);
     hostPlayLfoReset.clear();
@@ -854,6 +856,33 @@ bool LJuno116AudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
     return true;
 }
 
+void LJuno116AudioProcessor::filterMidiCommands (juce::MidiBuffer& midi)
+{
+    // Only copy the buffer after the first actual interception. The usual
+    // pass-through path retains every original MIDI byte and timestamp.
+    bool filtered = false;
+    for (const auto event : midi)
+    {
+        const bool consumed = midiCommandRouter.process (ljuno::midiCommands::decode (event.data, event.numBytes));
+        if (consumed && !filtered)
+        {
+            midiCommandScratch.clear();
+            for (const auto previous : midi)
+            {
+                if (previous.data == event.data) break;
+                midiCommandScratch.addEvent (previous.data, previous.numBytes, previous.samplePosition);
+            }
+            filtered = true;
+        }
+        if (filtered && !consumed) midiCommandScratch.addEvent (event.data, event.numBytes, event.samplePosition);
+    }
+    if (filtered)
+    {
+        midi.clear();
+        midi.addEvents (midiCommandScratch, 0, -1, 0);
+    }
+}
+
 void LJuno116AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                             juce::MidiBuffer& midi)
 {
@@ -883,6 +912,8 @@ void LJuno116AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             inputIsSilent = inputIsSilent
                          && mainInput.getMagnitude (channel, 0, mainInput.getNumSamples()) == 0.0f;
     }
+
+    if (!midi.isEmpty()) filterMidiCommands (midi);
 
     // Acquire MIDI Step Entry notes before dispatching any MIDI to the synth.
     // Forward all non-note events unchanged; the editor consumes the lock-free

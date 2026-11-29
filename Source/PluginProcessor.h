@@ -12,6 +12,7 @@
 #include "SynthEngine.h"
 #include "HostPlayLfoReset.h"
 #include "MidiStepEntryQueue.h"
+#include "ShortcutPreferences.h"
 
 class LJuno116ReaperHostExtension;
 
@@ -99,6 +100,7 @@ public:
     bool pasteCurrentSequencer();
     bool hasSequencerClipboard() const;
 
+    ljuno::shortcuts::MidiRouter midiCommandRouter;
     MidiStepEntryQueue midiStepEntry; // transient editor mode, never serialised
     juce::AudioProcessorValueTreeState parameters;
     ljuno::PresetManager presetManager;
@@ -106,6 +108,8 @@ public:
     juce::String combinedSequencerData() const;
 
 private:
+    juce::MidiBuffer midiCommandScratch;
+    void filterMidiCommands (juce::MidiBuffer&);
     std::unique_ptr<LJuno116ReaperHostExtension> reaperHostExtension;
     void parameterChanged (const juce::String&, float) override;
     void handleSequencerParameterChanged (const juce::String&, float);

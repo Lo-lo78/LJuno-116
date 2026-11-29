@@ -17,11 +17,11 @@ assert 'if (chord.mods != 0) return false;' in nav
 assert 'target = juce::jlimit (0, count - 1, target);' in nav
 assert 'if (target != row)' in nav
 assert 'list.selectRow (target);' in nav and 'list.scrollToEnsureRowIsOnscreen (target);' in nav
-assert 'if ((source == &list || list.isParentOf (source)) && navigateList (chord)) return true;' in p
-changed = p.split('void selectedRowsChanged (int row)', 1)[1].split('void announceSelectedRow()', 1)[0]
-assert 'report (getNameForRow (row));' in changed
-assert '! capturing && list.hasKeyboardFocus (true)' in changed
-assert 'if (next == 0) announceSelectedRow();' in p
+assert 'if ((fromGeneral || fromSequence) && navigateList (chord)) return true;' in p
+changed = p.split('void rowChanged (bool sequence, int row)', 1)[1].split('void announceSelectedRow()', 1)[0]
+assert 'report (commandName ((sequence ? generalCount : 0) + row));' in changed
+assert '! capturing && target.hasKeyboardFocus (true)' in changed
+assert 'if (next <= 1) { sequenceActive = next == 1; announceSelectedRow(); }' in p
 assert 'finishCapture(); announceSelectedRow(); return true;' in p
 page = c.split('void LJuno116AudioProcessorEditor::announcePage()', 1)[1].split('void LJuno116AudioProcessorEditor::updateParameterList()', 1)[0]
 assert 'if (parameterSelector.isKeyboardTheme())\n        message += ", Keyboard";' in page

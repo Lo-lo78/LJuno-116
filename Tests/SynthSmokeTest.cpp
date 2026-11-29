@@ -2912,6 +2912,63 @@ static int testShortcutSettings()
     settings.reset();
     check (settings.get (theme) == defaultTheme);
     check (settings.get (eq) == disabledChord && settings.get (env) == disabledChord);
+    // TEST144: every default is unique within its actual context; existing
+    // keys such as Ctrl+C may intentionally be reused across contexts.
+    for (const auto scope : {general, steps, song, midiEntry, picker})
+        for (size_t i = 0; i < definitions.size(); ++i)
+            if ((definitions[i].scopes & scope) != 0 && definitions[i].original != disabledChord)
+            {
+                check (settings.assigned (definitions[i].original, scope) == static_cast<int> (i));
+                check (fromKey (toKey (definitions[i].original)) == definitions[i].original);
+            }
+    const auto editor = indexOf ("editShortcuts");
+    const auto copy = indexOf ("seq.copy");
+    const auto songCopy = indexOf ("song.copy");
+    const auto openSeq = indexOf ("sequencer");
+    check (settings.get (editor) == disabledChord);
+    check (settings.change (editor, {'K', alt}).isEmpty());
+    check (settings.assigned ({'K', alt}, general) == editor);
+    check (settings.assigned ({'C', ctrl}, steps) == copy);
+    check (settings.assigned ({'C', ctrl}, song) == songCopy);
+    check (settings.change (copy, {'A', ctrl}).isNotEmpty());
+    check (settings.change (copy, {K::F6Key, 0}).isEmpty());
+    check (settings.assigned ({'C', ctrl}, steps) < 0 && settings.original ({'C', ctrl}, steps) == copy);
+    check (settings.assigned ({'C', ctrl}, song) == songCopy);
+    check (settings.change (songCopy, {K::F6Key, 0}).isEmpty());
+    check (settings.change (openSeq, {K::F6Key, 0}).isNotEmpty());
+    check (settings.change (openSeq, disabledChord).isEmpty());
+    check (settings.change (indexOf ("seq.close"), disabledChord).isNotEmpty());
+    check (settings.change (songCopy, disabledChord).isEmpty());
+    check (settings.save (file));
+    const auto scopedRestored = Settings::load (file);
+    check (scopedRestored.get (editor) == Chord {'K', alt});
+    check (scopedRestored.get (copy) == Chord {K::F6Key, 0});
+    check (scopedRestored.get (songCopy) == disabledChord);
+    check (scopedRestored.get (openSeq) == disabledChord);
+    // TEST145: keyboard and MIDI coexist, with context-aware MIDI conflicts.
+    const MidiBinding noteBinding {ljuno::midiCommands::noteOn, 15, 60, ljuno::midiCommands::trigger, true};
+    const MidiBinding ccBinding {ljuno::midiCommands::cc, 15, 74, ljuno::midiCommands::increment, false};
+    auto downBinding = ccBinding;
+    downBinding.mode = ljuno::midiCommands::decrement;
+    check (settings.changeMidi (eq, noteBinding).isEmpty());
+    check (settings.changeMidi (env, noteBinding).isNotEmpty());
+    check (settings.changeMidi (theme, ccBinding).isEmpty());
+    check (settings.changeMidi (grid, downBinding).isEmpty());
+    check (settings.changeMidi (copy, noteBinding).isEmpty());
+    check (settings.change (eq, disabledChord).isEmpty());
+    check (settings.getMidi (eq) == noteBinding);
+    check (settings.save (file));
+    auto midiRestored = Settings::load (file);
+    check (midiRestored.getMidi (eq) == noteBinding && midiRestored.get (eq) == disabledChord);
+    check (midiRestored.getMidi (theme) == ccBinding && midiRestored.getMidi (grid) == downBinding);
+    check (midiRestored.getMidi (copy) == noteBinding);
+    check (midiRestored.changeMidi (eq, {}).isEmpty());
+    check (midiRestored.get (theme) == settings.get (theme));
+    check (midiRestored.changeMidi (theme, {}).isEmpty());
+    check (midiRestored.get (theme) == settings.get (theme));
+    midiRestored.reset();
+    check (!midiRestored.hasMidiBindings());
+    file.deleteFile();
     std::cout << "Shortcut settings failures: " << errors << "\n";
     return errors != 0;
 }

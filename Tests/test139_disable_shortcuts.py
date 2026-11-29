@@ -10,7 +10,7 @@ assert 'result.values[i] != disabledChord' in s
 assert '"Disabled"' in s
 assert 'pending.change (row, disabledChord)' in p
 assert 'K::deleteKey' in p and 'disableButton.onClick' in p
-assert 'std::array<juce::Component*, 7> stops' in p and '% 7' in p
+assert 'std::array<juce::Component*, 12> stops' in p and '% 12' in p
 assert 'shortcutSettings.original (chord) >= 0) return true;' in c
 assert 'disabledRestored.get (theme) == disabledChord' in t
 assert 'disabledRestored.get (grid) == disabledChord' in t

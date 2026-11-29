@@ -542,6 +542,7 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
 {
     gridRowsPerColumn = loadGridRowsPreference();
     shortcutSettings = ljuno::shortcuts::Settings::load();
+    shortcutSettings.publishMidi (processor.midiCommandRouter);
     c64LookAndFeel = std::make_unique<C64LookAndFeel> (
         [this] (const juce::KeyPress& key, juce::Component* source)
         {
@@ -728,7 +729,7 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     aboutButton.onClick = [this] { openAbout(); };
     addAndMakeVisible (aboutButton);
 
-    editShortcutsButton.setDescription ("Edit main-window keyboard shortcuts");
+    editShortcutsButton.setDescription ("Edit keyboard shortcuts");
     editShortcutsButton.setWantsKeyboardFocus (true);
     editShortcutsButton.setExplicitFocusOrder (4);
     editShortcutsButton.onClick = [this] { openShortcutEditor(); };
@@ -739,11 +740,13 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     {
         if (! proposed.save()) return false;
         shortcutSettings = proposed;
+        shortcutSettings.publishMidi (processor.midiCommandRouter);
         keyboardThemeShortcutDown = false;
         updateShortcutHints();
         return true;
     };
     shortcutEditor.onClose = [this] { closeShortcutEditor(); };
+    shortcutEditor.onCaptureChanged = [this] { syncMidiShortcutMode (true); };
     updateShortcutHints();
 
     const auto aboutText =
@@ -811,22 +814,7 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
 
     sequencerEditorPanel.setTitle ("Sequencer step editor");
     sequencerEditorPanel.setDescription (
-        "Alt Q sequencer editor. Q to I and A to K select the sixteen visible steps. "
-        "1 to 5 select Note, Length, Velocity, Repeat and Shift. 6 selects the Parameters step page. "
-        "7 selects Launch Step, 8 Layer 1 Note Source, 9 Layer 2 Note Source and 0 Noise Note Source as parameters without leaving the active step page. "
-        "Up and Down change these focused parameters; pressing any step key returns to the active step page. "
-        "On Parameters, Enter opens the synth parameter grid. Alt Home and Alt End move through locks in the current step. "
-        "Tab and Shift Tab change the sixteen-step block. Alt I announces the current sequencer information. "
-        "Alt R resets the current sequence. Alt Shift R resets all three sequences. "
-        "On Parameters, Backspace resets the current Parameter lock to its Init value and a quick double Backspace resets all Parameter locks in the current step to their Init values. "
-        "Delete clears selected steps; with no selected steps on Parameters, Delete removes the current Parameter lock and Alt Delete removes all Parameter locks in the current step. "
-        "On Note Source parameters, Backspace resets to Direct; on Launch Step it restores 1. Otherwise Backspace resets the current step values while preserving Parameter locks. "
-        "Ctrl Page Up and Ctrl Page Down change the selected track BPM Division. Alt plus and Alt minus also change BPM Division. M toggles Legato and P changes Playback Mode. "
-        "Up and Down edit by one unit. Left and Right choose the coarse value step 1, 5, 10 through 40. "
-        "Page Up and Page Down edit by that coarse step. "
-        "Z X edit Start, C V edit End, "
-        "Home End change Sequence. Alt P switches Space between DAW transport and Sequencer preview. "
-        "With preview selected, Space starts or stops all lanes whose Note Source is Sequencer, even outside Alt Q. Escape closes.");
+        "Sequencer editor. Steps, Song and MIDI Step Entry shortcuts are configurable in Edit Shortcuts, Sequencer list.");
     sequencerEditorPanel.setJustificationType (juce::Justification::topLeft);
     sequencerEditorPanel.setFont (c64Font (17.0f, true));
     sequencerEditorPanel.setColour (juce::Label::backgroundColourId, c64Blue);
@@ -840,10 +828,8 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
 
     sequencerParameterPickerPanel.setTitle ("Sequencer parameter grid");
     sequencerParameterPickerPanel.setDescription (
-        "Parameter grid for the current sequencer step. Rows per column are adjustable with Alt+comma and Alt+period. "
-        "Arrow keys navigate, Home End move within a column, Page Up Page Down move five items, "
-        "Control Home End move to first or last. Letters and numbers cycle forward; "
-        "Shift plus a letter or number cycles backward. Enter adds and closes. Alt Enter toggles selection and stays open. Escape cancels.");
+        "Parameter grid for the current sequencer step. Navigation and editing commands are configurable in Edit Shortcuts. "
+        "Letters and numbers search incrementally; Shift searches backward.");
     sequencerParameterPickerPanel.setJustificationType (juce::Justification::topLeft);
     sequencerParameterPickerPanel.setFont (c64Font (17.0f, true));
     sequencerParameterPickerPanel.setColour (juce::Label::backgroundColourId, c64Blue);
@@ -1004,10 +990,13 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
 
     updateParameterList();
     automationStatusTimer.startTimer (500);
+    syncMidiShortcutMode();
 }
 
 LJuno116AudioProcessorEditor::~LJuno116AudioProcessorEditor()
 {
+    midiShortcutTimer.stopTimer();
+    processor.midiCommandRouter.setMode (0, true);
     automationStatusTimer.stopTimer();
     finishMidiEntry (false);
     cancelPendingUpdate();
@@ -1222,6 +1211,7 @@ void LJuno116AudioProcessorEditor::focusGained (FocusChangeType)
 
 void LJuno116AudioProcessorEditor::visibilityChanged()
 {
+    syncMidiShortcutMode();
     if (isVisible())
         scheduleInitialFocusTransfer();
 }
@@ -2107,8 +2097,10 @@ void LJuno116AudioProcessorEditor::openSequencerParameterPicker()
     sequencerParameterPickerPanel.toFront (true);
     sequencerParameterPicker.toFront (true);
     sequencerParameterPickerPanel.setText (
-        "SEQUENCER PARAMETER GRID\n\nEnter adds and closes.  Alt+Enter toggles selected and stays open.\n"
-        "Arrows navigate the adjustable grid. Alt+comma and Alt+period change rows per column. Incremental parameter search: type successive letters or digits. Shift searches backward; Shift+digit searches the digit, not its symbol. Starts of words are also matched; pause one second to restart.",
+        juce::String ("SEQUENCER PARAMETER GRID\n\nAdd: ") + ljuno::shortcuts::name (shortcutSettings.get ("picker.add"))
+        + ". Toggle: " + ljuno::shortcuts::name (shortcutSettings.get ("picker.toggle"))
+        + ". Close: " + ljuno::shortcuts::name (shortcutSettings.get ("picker.close"))
+        + ". Incremental search: type letters or digits; Shift searches backward.",
         juce::dontSendNotification);
     refreshSequencerParameterPickerLabels();
     sequencerParameterPicker.setSelectedItemIndex (pickerIndex, juce::dontSendNotification);
@@ -2694,7 +2686,10 @@ void LJuno116AudioProcessorEditor::refreshSequencerEditorPanel (bool announce)
          << "   BPM " << juce::String (config.bpmDivision, 4)
          << "   Value Step "
          << valueSteps[static_cast<std::size_t> (sequencerEditorValueStepIndex)]
-         << "\nCtrl+A Select visible 16 steps   Delete Deselect all   Ctrl+C/X/V Steps   Ctrl+Shift+C/X/V Current Pattern   Ctrl+Z Undo   Ctrl+Shift+Z Redo";
+         << "\nSelect visible: " << ljuno::shortcuts::name (shortcutSettings.get ("seq.selectAll"))
+         << "   Deselect: " << ljuno::shortcuts::name (shortcutSettings.get ("seq.delete"))
+         << "   Undo: " << ljuno::shortcuts::name (shortcutSettings.get ("seq.undo"))
+         << "   Redo: " << ljuno::shortcuts::name (shortcutSettings.get ("seq.redo"));
     sequencerEditorPanel.setText (text, juce::dontSendNotification);
     repaint();
 
@@ -2873,6 +2868,7 @@ void LJuno116AudioProcessorEditor::openSequencerEditor()
     if (auto* handler = sequencerEditorPanel.getAccessibilityHandler())
         handler->grabFocus();
     refreshSequencerEditorPanel (true);
+    syncMidiShortcutMode();
 }
 
 juce::String LJuno116AudioProcessorEditor::sequencerSourcePageName (int source) const
@@ -3019,6 +3015,7 @@ void LJuno116AudioProcessorEditor::closeSequencerEditor()
     sequencerEditorPanel.setVisible (false);
     updateParameterList();
     restoreOverlayReturnFocus (parameterSelector);
+    syncMidiShortcutMode();
 }
 
 void LJuno116AudioProcessorEditor::selectVisibleSequencerSteps()
@@ -4948,6 +4945,74 @@ bool LJuno116AudioProcessorEditor::keyStateChanged (bool isKeyDown, juce::Compon
     return false;
 }
 
+unsigned LJuno116AudioProcessorEditor::midiShortcutScope() const
+{
+    using namespace ljuno::shortcuts;
+    if (!isShowing()) return 0;
+    if (shortcutEditor.isVisible()) return shortcutEditor.isMidiLearning() ? ljuno::midiCommands::learn : 0;
+    if (juce::Component::getCurrentlyModalComponent() != nullptr) return 0;
+    if (sequencerEditorOpen)
+    {
+        if (songView && songConfirmClear) return 0;
+        return midiEntryActive ? midiEntry : sequencerParameterPickerOpen ? picker : songView ? song : steps;
+    }
+    return mainShortcutContext() ? general : 0;
+}
+void LJuno116AudioProcessorEditor::syncMidiShortcutMode (bool force)
+{
+    const auto scope = midiShortcutScope();
+    processor.midiCommandRouter.setMode (scope, force);
+    // With no MIDI assignments or learn session, there is no UI polling.
+    if (shortcutSettings.hasMidiBindings() || scope == ljuno::midiCommands::learn)
+    {
+        if (!midiShortcutTimer.isTimerRunning()) midiShortcutTimer.startTimer (20);
+    }
+    else midiShortcutTimer.stopTimer();
+}
+void LJuno116AudioProcessorEditor::drainMidiShortcuts()
+{
+    auto& router = processor.midiCommandRouter;
+    syncMidiShortcutMode();
+    ljuno::midiCommands::Action action;
+    // Bound the amount of UI work per timer tick even with dense CC streams.
+    for (int count = 0; count < 32 && router.pop (action); ++count)
+    {
+        if (action.token != router.token()) continue;
+        if (action.row < 0) shortcutEditor.acceptMidi (action.event);
+        else dispatchMidiShortcut (action.row);
+        syncMidiShortcutMode();
+    }
+}
+void LJuno116AudioProcessorEditor::dispatchMidiShortcut (int row)
+{
+    using namespace ljuno::shortcuts;
+    if (!juce::isPositiveAndBelow (row, static_cast<int> (definitions.size()))) return;
+    const auto& definition = definitions[static_cast<size_t> (row)];
+    const unsigned scope = midiShortcutScope();
+    if ((definition.scopes & scope) == 0) return;
+    const auto id = juce::String (definition.id);
+    if (id == "editShortcuts") { openShortcutEditor(); return; }
+    if (definition.section != nullptr)
+    {
+        for (int page = 0; page < static_cast<int> (std::size (ljuno::generated::pages)); ++page)
+        {
+            if (juce::String (ljuno::generated::pages[static_cast<size_t> (page)].name) != definition.section) continue;
+            pageSelector.setSelectedId (page + 1, juce::dontSendNotification);
+            updateParameterList(); announcePage(); requestShortcutFocus (parameterSelector); break;
+        }
+        return;
+    }
+    if (id == "sequencer" && sequencerEditorOpen) { closeSequencerEditor(); return; }
+    // Dispatch by stable command ID/default, not the current keyboard binding.
+    // An unassigned or disabled keyboard shortcut must remain usable by MIDI.
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    if (focused == nullptr || !isParentOf (focused))
+        focused = sequencerEditorOpen ? static_cast<juce::Component*> (&sequencerEditorPanel) : static_cast<juce::Component*> (&parameterSelector);
+    if (id == "theme") keyboardThemeShortcutDown = false;
+    dispatchKeyPressed (toKey (definition.original), focused);
+    if (id == "theme") keyboardThemeShortcutDown = false;
+}
+
 bool LJuno116AudioProcessorEditor::mainShortcutContext() const
 {
     return ! shortcutEditor.isVisible() && ! aboutOpen && ! sequencerEditorOpen
@@ -4957,7 +5022,21 @@ bool LJuno116AudioProcessorEditor::mainShortcutContext() const
 
 void LJuno116AudioProcessorEditor::updateShortcutHints()
 {
-    const auto hint = [this] (const char* id) { return shortcutSettings.hint (id); };
+    const auto hint = [this] (const char* id)
+    {
+        auto text = shortcutSettings.hint (id);
+        const auto row = ljuno::shortcuts::indexOf (id);
+        if (row >= 0)
+        {
+            const auto binding = shortcutSettings.getMidi (row);
+            if (binding.kind != ljuno::midiCommands::none)
+            {
+                if (text.isNotEmpty()) text += ", ";
+                text += "MIDI: " + ljuno::shortcuts::midiName (binding);
+            }
+        }
+        return text;
+    };
     pageSelector.shortcutHint = hint ("section");
     parameterSelector.shortcutHint = hint ("grid");
     parameterValue.shortcutHint = hint ("value");
@@ -4972,6 +5051,7 @@ void LJuno116AudioProcessorEditor::updateShortcutHints()
     savePreset.setDescription (hint ("save"));
     help.setDescription (hint ("help"));
     aboutButton.setDescription (hint ("about"));
+    editShortcutsButton.setDescription (hint ("editShortcuts"));
 }
 
 void LJuno116AudioProcessorEditor::openShortcutEditor()
@@ -4985,15 +5065,18 @@ void LJuno116AudioProcessorEditor::openShortcutEditor()
     pendingShortcutFocusTarget = nullptr;
     parameterValue.hideTextBox (false);
     shortcutSettings = ljuno::shortcuts::Settings::load();
+    shortcutSettings.publishMidi (processor.midiCommandRouter);
     updateShortcutHints();
     setMainControlsEnabled (false);
     shortcutEditor.open (shortcutSettings);
+    syncMidiShortcutMode (true);
 }
 
 void LJuno116AudioProcessorEditor::closeShortcutEditor()
 {
     if (! shortcutEditor.isVisible()) return;
     shortcutEditor.setVisible (false);
+    syncMidiShortcutMode (true);
     setMainControlsEnabled (true);
     if (shortcutReturnToNumeric)
     {
@@ -5021,7 +5104,52 @@ bool LJuno116AudioProcessorEditor::handleMappedControlShortcut (const juce::KeyP
 bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& physicalKey,
                                                 juce::Component* originatingComponent)
 {
+    struct ScopeRefresh
+    {
+        LJuno116AudioProcessorEditor& owner;
+        ~ScopeRefresh() { owner.syncMidiShortcutMode(); }
+    } refreshScope {*this};
     if (shortcutEditor.isVisible()) return false;
+    if (sequencerEditorOpen)
+    {
+        using namespace ljuno::shortcuts;
+        // Confirmation gestures are fixed, local safety controls, not commands
+        // that may accidentally be redirected to another destructive action.
+        if (songView && songConfirmClear) return handleSongEditorKey (physicalKey);
+        const unsigned scope = midiEntryActive ? midiEntry : sequencerParameterPickerOpen ? picker : songView ? song : steps;
+        const auto chord = fromKey (physicalKey);
+        if (const auto row = shortcutSettings.assigned (chord, scope); row >= 0)
+        {
+            const auto& definition = definitions[static_cast<size_t> (row)];
+            if (juce::String (definition.id) == "sequencer")
+            {
+                closeSequencerEditor();
+                return true;
+            }
+            // Run the established command path, including transactions,
+            // step audition, MIDI entry and undo. Never recurse into remapping.
+            const auto original = definition.original;
+            const auto handled = dispatchKeyPressed (toKey (original), originatingComponent);
+            return handled || chord != original;
+        }
+        // An explicit assignment always wins. If every exit was disabled,
+        // retain an emergency Escape rather than trapping keyboard users.
+        if (chord == Chord {K::escapeKey, 0})
+        {
+            const char* localExit = scope == picker ? "picker.close" : scope == midiEntry ? "midi.cancel" : "seq.close";
+            if (shortcutSettings.get (localExit) == disabledChord && shortcutSettings.get ("sequencer") == disabledChord)
+                return dispatchKeyPressed (physicalKey, originatingComponent);
+        }
+        // Space in DAW transport mode is a host gesture, not a synthetic key
+        // we can forward as another chord. Leave physical Space to the host.
+        if (scope != midiEntry && chord == Chord {K::spaceKey, 0} && ! spaceControlsSequencerPreview) return false;
+        if (shortcutSettings.original (chord, scope) >= 0) return true;
+        // The picker retains free incremental search, including Shift search.
+        // Other undocumented modifier aliases cannot revive disabled commands.
+        if (scope == picker && ljunoParameterSearchCharacter (physicalKey) != 0)
+            return dispatchKeyPressed (physicalKey, originatingComponent);
+        return true;
+    }
     if (mainShortcutContext())
     {
         const auto chord = ljuno::shortcuts::fromKey (physicalKey);
@@ -5036,6 +5164,11 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& physicalKey
         if (const auto row = shortcutSettings.assigned (chord); row >= 0)
         {
             const auto& definition = ljuno::shortcuts::definitions[static_cast<size_t> (row)];
+            if (juce::String (definition.id) == "editShortcuts")
+            {
+                openShortcutEditor();
+                return true;
+            }
             if (definition.section != nullptr)
             {
                 for (int page = 0; page < static_cast<int> (std::size (ljuno::generated::pages)); ++page)

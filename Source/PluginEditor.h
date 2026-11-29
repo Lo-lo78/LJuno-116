@@ -225,6 +225,18 @@ private:
     ljuno::shortcuts::Settings shortcutSettings;
     ljuno::shortcuts::EditorPanel shortcutEditor;
     bool shortcutReturnToNumeric = false;
+    unsigned midiShortcutScope() const;
+    void syncMidiShortcutMode (bool force = false);
+    void drainMidiShortcuts();
+    void dispatchMidiShortcut (int row);
+    class MidiShortcutTimer final : public juce::Timer
+    {
+    public:
+        explicit MidiShortcutTimer (LJuno116AudioProcessorEditor& e) : editor (e) {}
+        void timerCallback() override { editor.drainMidiShortcuts(); }
+    private:
+        LJuno116AudioProcessorEditor& editor;
+    } midiShortcutTimer {*this};
     void openShortcutEditor();
     void closeShortcutEditor();
     void updateShortcutHints();

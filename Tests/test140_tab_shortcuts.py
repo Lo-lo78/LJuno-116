@@ -6,7 +6,7 @@ t = (root/'Tests/SynthSmokeTest.cpp').read_text('utf-8')
 assert 'editorChord' not in s and 'editorChord' not in c
 assert 'editShortcutsButton.setWantsKeyboardFocus (true)' in c
 assert 'editShortcutsButton.setExplicitFocusOrder (4)' in c
-assert 'editShortcutsButton.setDescription ("Edit main-window keyboard shortcuts")' in c
+assert 'editShortcutsButton.setDescription ("Edit keyboard shortcuts")' in c
 assert 'settings.change (theme, {\'K\', alt}).isEmpty()' in t
 focus = c.split('::normaliseFocusTarget (',1)[1].split('::rememberOverlayReturnFocus()',1)[0]
 assert '&editShortcutsButton' in focus

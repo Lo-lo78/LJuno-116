@@ -51,9 +51,10 @@ void LJuno116AudioProcessorEditor::refreshSongEditor()
         }
         contents << "\n";
     }
-    contents << "\nLeft Right change track, arrows move, PgUp PgDn 5, Ctrl Up Down changes pattern, "
-             << "Shift arrows select, Shift Space toggles selection, Ctrl A all, Ctrl C X V edit Song, "
-             << "Alt I insert, Delete remove, Ctrl Delete clear, Alt L loop, Tab details, Alt S steps, Alt M playback mode.";
+    contents << "\nInsert: " << ljuno::shortcuts::name (shortcutSettings.get ("song.insert"))
+             << "   Delete: " << ljuno::shortcuts::name (shortcutSettings.get ("song.delete"))
+             << "   Loop: " << ljuno::shortcuts::name (shortcutSettings.get ("song.loop"))
+             << "   Steps / Song: " << ljuno::shortcuts::name (shortcutSettings.get ("seq.song"));
     sequencerEditorPanel.setText (contents, juce::dontSendNotification);
 }
 
@@ -65,7 +66,7 @@ void LJuno116AudioProcessorEditor::announceSongRow (bool details)
     if (snapshot->empty())
     {
         announceMessageFrom (sequencerEditorPanel,
-            layerName (songTrack) + ", empty Song. Alt I inserts P1");
+            layerName (songTrack) + ", empty Song. Insert: " + ljuno::shortcuts::name (shortcutSettings.get ("song.insert")));
         return;
     }
     const auto selected = songSelected[track].size();

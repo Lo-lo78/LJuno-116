@@ -9,7 +9,7 @@ settings = (root/'Source/ShortcutPreferences.h').read_text('utf-8')
 panel = (root/'Source/ShortcutEditorPanel.h').read_text('utf-8')
 workflow = (root/'.github/workflows/build-windows.yml').read_text('utf-8')
 ids = re.findall(r'Definition \{"([^"]+)"', settings)
-assert len(ids) == len(set(ids)) == 51
+assert len(ids) == len(set(ids)) == 175
 assert 'editShortcutsButton { "Edit Shortcuts" }' in h
 assert 'editShortcutsButton.onClick = [this] { openShortcutEditor(); }' in cpp
 assert 'editShortcutsButton.setBounds' in cpp
@@ -29,10 +29,10 @@ assert 'shortcutSettings.get ("theme").code' in cpp
 assert 'parameterValue.hideTextBox (false)' in cpp and 'shortcutReturnToNumeric' in cpp
 assert 'restoreOverlayReturnFocus (parameterSelector)' in cpp
 assert 'capture.onKey' in panel and 'pending.change (row, chord)' in panel
-assert 'if (lookup)' in panel and 'pending.assigned (chord)' in panel
+assert 'if (lookup)' in panel and 'pending.get (candidate) == chord' in panel
 assert 'pending.reset();' in panel and 'onSave (pending)' in panel
 assert 'if (onClose) onClose();' in panel
 assert 'test138_edit_shortcuts.py' in workflow
 assert '--shortcut-settings-test' in (root/'Tests/SynthSmokeTest.cpp').read_text('utf-8')
 assert 'LJunoShortcutSettings' in (root/'Tools/build-windows.ps1').read_text('utf-8')
-print('OK TEST138: 51 stable commands, modal capture, persistence, remap precedence, lookup, reset and recovery')
+print('OK TEST138: 175 stable commands, modal capture, persistence, remap precedence, lookup, reset and recovery')

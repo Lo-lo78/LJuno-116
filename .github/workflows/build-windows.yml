@@ -46,6 +46,8 @@ jobs:
           python Tests/test141_shortcut_list_accessibility.py
           python Tests/test142_release_09968.py
           python Tests/test143_keyboard_shortcut_refinement.py
+          python Tests/test144_sequencer_shortcuts.py
+          python Tests/test145_midi_command_shortcuts.py
           python Tests/test106e_legato_chain.py
           python Tests/test106f_length_recall.py
           python Tests/test107_64_patterns.py
