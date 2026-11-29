@@ -5134,7 +5134,7 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& physicalKey
         }
         // An explicit assignment always wins. If every exit was disabled,
         // retain an emergency Escape rather than trapping keyboard users.
-        if (chord == Chord {K::escapeKey, 0})
+        if (chord == ljuno::shortcuts::Chord {K::escapeKey, 0})
         {
             const char* localExit = scope == picker ? "picker.close" : scope == midiEntry ? "midi.cancel" : "seq.close";
             if (shortcutSettings.get (localExit) == disabledChord && shortcutSettings.get ("sequencer") == disabledChord)
@@ -5142,7 +5142,7 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& physicalKey
         }
         // Space in DAW transport mode is a host gesture, not a synthetic key
         // we can forward as another chord. Leave physical Space to the host.
-        if (scope != midiEntry && chord == Chord {K::spaceKey, 0} && ! spaceControlsSequencerPreview) return false;
+        if (scope != midiEntry && chord == ljuno::shortcuts::Chord {K::spaceKey, 0} && ! spaceControlsSequencerPreview) return false;
         if (shortcutSettings.original (chord, scope) >= 0) return true;
         // The picker retains free incremental search, including Shift search.
         // Other undocumented modifier aliases cannot revive disabled commands.
