@@ -2850,6 +2850,16 @@ static int testShortcutSettings()
     const auto check = [&] (bool ok) { if (! ok) ++errors; };
     const auto theme = indexOf ("theme");
     const auto grid = indexOf ("grid");
+    const auto eq = indexOf ("section.eq");
+    const auto env = indexOf ("section.env");
+    const Chord cyclicE {'E', alt | shift};
+    check (eq >= 0 && env >= 0);
+    check (settings.get (eq) == disabledChord && settings.get (env) == disabledChord);
+    check (settings.assigned (cyclicE) == -1 && settings.original (cyclicE) == -1);
+    check (settings.change (eq, cyclicE).isEmpty());
+    check (settings.assigned (cyclicE) == eq);
+    check (settings.change (env, cyclicE).isNotEmpty());
+    check (settings.change (env, {'E', ctrl | alt}).isEmpty());
     const auto defaultTheme = settings.get (theme);
     check (defaultTheme == Chord {'K', ctrl | alt});
     check (settings.change (theme, settings.get (grid)).isNotEmpty());
@@ -2869,6 +2879,10 @@ static int testShortcutSettings()
         .getNonexistentChildFile ("ljuno-shortcuts-test", ".xml");
     check (settings.save (file));
     const auto restored = Settings::load (file);
+    check (restored.get (eq) == cyclicE);
+    check (restored.get (env) == Chord {'E', ctrl | alt});
+    check (settings.change (eq, disabledChord).isEmpty());
+    check (settings.assigned (cyclicE) == -1 && settings.original (cyclicE) == -1);
     check (restored.get (theme) == Chord {K::F4Key, 0});
     check (restored.get (grid) == defaultTheme);
     check (restored.hint ("grid") == name (defaultTheme));
@@ -2897,6 +2911,7 @@ static int testShortcutSettings()
     file.deleteFile();
     settings.reset();
     check (settings.get (theme) == defaultTheme);
+    check (settings.get (eq) == disabledChord && settings.get (env) == disabledChord);
     std::cout << "Shortcut settings failures: " << errors << "\n";
     return errors != 0;
 }

@@ -294,7 +294,6 @@ private:
     int stepWidthIndex = 0;
     int gridRowsPerColumn = 8;
     bool keyboardThemeShortcutDown = false;
-    int keyboardDirectKeyDown = 0;
     bool valueTextEditorShortcutActive = false;
     juce::Component* valueTextEditorAnnouncementSource = nullptr;
     juce::Component* pendingShortcutFocusTarget = nullptr;

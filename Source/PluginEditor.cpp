@@ -4940,8 +4940,6 @@ void LJuno116AudioProcessorEditor::releaseKeyboardThemeKeys()
     if (keyboardThemeShortcutDown && (shortcutSettings.get ("theme") == ljuno::shortcuts::disabledChord
         || ! juce::KeyPress::isKeyCurrentlyDown (shortcutSettings.get ("theme").code)))
         keyboardThemeShortcutDown = false;
-    if (keyboardDirectKeyDown != 0 && ! juce::KeyPress::isKeyCurrentlyDown (keyboardDirectKeyDown))
-        keyboardDirectKeyDown = 0;
 }
 
 bool LJuno116AudioProcessorEditor::keyStateChanged (bool isKeyDown, juce::Component*)
@@ -5010,7 +5008,11 @@ bool LJuno116AudioProcessorEditor::handleMappedControlShortcut (const juce::KeyP
 {
     if (! mainShortcutContext()) return false;
     const auto chord = ljuno::shortcuts::fromKey (key);
-    if (shortcutSettings.assigned (chord) >= 0
+    const bool directKeyboardKey = &source == &parameterSelector && parameterSelector.isKeyboardTheme()
+        && chord.mods == 0 && ljuno::parameterKeyboard::keyOffset (chord.code) >= 0;
+    const bool cyclicSectionKey = chord.mods == (ljuno::shortcuts::alt | ljuno::shortcuts::shift)
+        && chord.code >= 'A' && chord.code <= 'Z';
+    if (directKeyboardKey || cyclicSectionKey || shortcutSettings.assigned (chord) >= 0
         || shortcutSettings.original (chord) >= 0)
         return keyPressed (key, &source);
     return false;
@@ -5033,7 +5035,22 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& physicalKey
         }
         if (const auto row = shortcutSettings.assigned (chord); row >= 0)
         {
-            const auto original = ljuno::shortcuts::definitions[static_cast<size_t> (row)].original;
+            const auto& definition = ljuno::shortcuts::definitions[static_cast<size_t> (row)];
+            if (definition.section != nullptr)
+            {
+                for (int page = 0; page < static_cast<int> (std::size (ljuno::generated::pages)); ++page)
+                {
+                    if (juce::String (ljuno::generated::pages[static_cast<size_t> (page)].name) != definition.section)
+                        continue;
+                    pageSelector.setSelectedId (page + 1, juce::dontSendNotification);
+                    updateParameterList();
+                    announcePage();
+                    requestShortcutFocus (parameterSelector);
+                    break;
+                }
+                return true;
+            }
+            const auto original = definition.original;
             const auto handled = dispatchKeyPressed (ljuno::shortcuts::toKey (original), originatingComponent);
             return handled || chord != original;
         }
@@ -5830,9 +5847,12 @@ bool LJuno116AudioProcessorEditor::dispatchKeyPressed (const juce::KeyPress& key
         && ! key.getModifiers().isCtrlDown())
     {
         const auto character = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
-        if (juce::CharacterFunctions::isLetter (character))
+        const auto initial = juce::CharacterFunctions::isLetter (character) ? character
+            : (keyCode >= 'A' && keyCode <= 'Z') ? juce::CharacterFunctions::toLowerCase (static_cast<juce::juce_wchar> (keyCode))
+            : (keyCode >= 'a' && keyCode <= 'z') ? static_cast<juce::juce_wchar> (keyCode) : 0;
+        if (initial != 0)
         {
-            selectPageByInitial (character);
+            selectPageByInitial (initial);
             return true;
         }
     }
@@ -5971,11 +5991,14 @@ bool LJuno116AudioProcessorEditor::dispatchKeyPressed (const juce::KeyPress& key
                 const int current = parameterSelector.getSelectedItemIndex();
                 const int target = ljuno::parameterKeyboard::keyTarget (current, offset,
                     static_cast<int> (visibleParameterIndices.size()));
-                if (target >= 0 && keyboardDirectKeyDown != keyCode)
+                if (target >= 0)
                 {
-                    keyboardDirectKeyDown = keyCode;
                     mainParameterSearch.reset();
-                    if (target == current) announceMessage (parameterSelector.getText());
+                    if (target == current)
+                    {
+                        updateCurrentParameterLabel();
+                        announceMessage (parameterSelector.getText());
+                    }
                     else setParameterListIndex (target);
                 }
                 return true;

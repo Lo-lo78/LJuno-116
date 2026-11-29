@@ -9,7 +9,7 @@ settings = (root/'Source/ShortcutPreferences.h').read_text('utf-8')
 panel = (root/'Source/ShortcutEditorPanel.h').read_text('utf-8')
 workflow = (root/'.github/workflows/build-windows.yml').read_text('utf-8')
 ids = re.findall(r'Definition \{"([^"]+)"', settings)
-assert len(ids) == len(set(ids)) == 35
+assert len(ids) == len(set(ids)) == 51
 assert 'editShortcutsButton { "Edit Shortcuts" }' in h
 assert 'editShortcutsButton.onClick = [this] { openShortcutEditor(); }' in cpp
 assert 'editShortcutsButton.setBounds' in cpp
@@ -35,4 +35,4 @@ assert 'if (onClose) onClose();' in panel
 assert 'test138_edit_shortcuts.py' in workflow
 assert '--shortcut-settings-test' in (root/'Tests/SynthSmokeTest.cpp').read_text('utf-8')
 assert 'LJunoShortcutSettings' in (root/'Tools/build-windows.ps1').read_text('utf-8')
-print('OK TEST138: 35 stable commands, modal capture, persistence, remap precedence, lookup, reset and recovery')
+print('OK TEST138: 51 stable commands, modal capture, persistence, remap precedence, lookup, reset and recovery')

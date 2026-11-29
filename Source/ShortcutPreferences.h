@@ -18,7 +18,7 @@ constexpr int shift = juce::ModifierKeys::shiftModifier;
 constexpr int command = juce::ModifierKeys::commandModifier;
 constexpr int modifierMask = alt | ctrl | shift | command;
 using K = juce::KeyPress;
-struct Definition { const char* id; const char* name; Chord original; };
+struct Definition { const char* id; const char* name; Chord original; const char* section = nullptr; };
 inline const std::array definitions {
     Definition {"theme", "Toggle Standard / Keyboard theme", {'K', ctrl | alt}},
     Definition {"automation", "Toggle parameter automation", {'A', ctrl | shift}},
@@ -54,7 +54,23 @@ inline const std::array definitions {
     Definition {"first", "First parameter", {K::homeKey, ctrl}},
     Definition {"last", "Last parameter", {K::endKey, ctrl}},
     Definition {"rowsUp", "Increase grid rows", {'.', alt}},
-    Definition {"rowsDown", "Decrease grid rows", {',', alt}}
+    Definition {"rowsDown", "Decrease grid rows", {',', alt}},
+    Definition {"section.osc", "Go to section: Osc", disabledChord, "Osc"},
+    Definition {"section.filter", "Go to section: Filter", disabledChord, "Filter"},
+    Definition {"section.filterRouting", "Go to section: Filter Routing", disabledChord, "Filter Routing"},
+    Definition {"section.env", "Go to section: Env", disabledChord, "Env"},
+    Definition {"section.microMotion", "Go to section: Micro Motion", disabledChord, "Micro Motion"},
+    Definition {"section.lfo1", "Go to section: LFO 1", disabledChord, "LFO 1"},
+    Definition {"section.lfo2", "Go to section: LFO 2", disabledChord, "LFO 2"},
+    Definition {"section.eq", "Go to section: EQ", disabledChord, "EQ"},
+    Definition {"section.fx", "Go to section: FX", disabledChord, "FX"},
+    Definition {"section.superWave1", "Go to section: SuperWave L1", disabledChord, "SuperWave L1"},
+    Definition {"section.superWave2", "Go to section: SuperWave L2", disabledChord, "SuperWave L2"},
+    Definition {"section.global", "Go to section: Global", disabledChord, "Global"},
+    Definition {"section.arp", "Go to section: Arp", disabledChord, "Arp"},
+    Definition {"section.arpModulation", "Go to section: Arp Modulation", disabledChord, "Arp Modulation"},
+    Definition {"section.arp2", "Go to section: Arp 2", disabledChord, "Arp 2"},
+    Definition {"section.sequencer", "Go to section: Sequencer", disabledChord, "Sequencer"}
 };
 inline Chord fromKey (const K& key)
 {
@@ -94,8 +110,8 @@ inline bool assignable (Chord chord)
     const bool letter = chord.code >= 'A' && chord.code <= 'Z';
     const bool digit = chord.code >= '0' && chord.code <= '9';
     if (!(letter || digit) || !(chord.mods & (alt | ctrl | command))) return false;
-    // Protect the direct section-initial family and ordinary native text editing.
-    if (letter && chord.mods == (alt | shift)) return false;
+    // Alt+Shift+letter cyclic fallbacks are not assignments; user bindings take priority.
+    // Protect ordinary native text editing.
     if ((chord.mods == ctrl || chord.mods == command) && letter
         && juce::String ("ACVXYZ").containsChar (static_cast<juce::juce_wchar> (chord.code))) return false;
     if (chord.mods == alt && chord.code == 'C') return false;
@@ -121,6 +137,7 @@ public:
     }
     int original (Chord chord) const
     {
+        if (chord == disabledChord) return -1;
         for (size_t i = 0; i < definitions.size(); ++i)
             if (definitions[i].original == chord) return static_cast<int> (i);
         return -1;
