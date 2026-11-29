@@ -1,6 +1,10 @@
-## TEST140 — Edit Shortcuts (sperimentale, 0.99.67)
+## LJuno-116 0.99.68 — Public release (29 novembre 2026)
 
-Il pulsante Edit Shortcuts è raggiungibile con Tab subito dopo l'edit numerico, senza scorciatoia dedicata. Invio o Spazio lo aprono. 35 comandi personalizzabili, ricerca Alt+S, Delete per disabilitare, controllo conflitti, ripristino e salvataggio locale indipendente dai preset. Il tema Keyboard resta memorizzato per sezione. I comandi interni di sequencer, Song Editor e browser non sono ancora personalizzabili. Vedi `Doc/TEST140_TAB_SHORTCUTS.md`.
+Nella Grid principale, Ctrl+Alt+K alterna Standard e Keyboard senza cambiare il parametro selezionato. Ogni sezione ricorda il proprio tema nelle preferenze locali, indipendentemente da preset e progetti; Standard è il default. Entrando in una sezione Keyboard viene aggiunta soltanto la parola “Keyboard” all’annuncio della sezione. In Standard rimane la ricerca incrementale. In Keyboard, 1234567890, QWERTYUIOP, ASDFGHJKL e ZXCVBNM selezionano i 36 parametri visibili di ciascun blocco. Alt+Su/Giù cambia blocco; Su/Giù modifica il valore, Sinistra/Destra lo Step, Pagina Su/Giù esegue una regolazione ampia, Home/End imposta massimo/minimo e Backspace ripristina. Posizioni mancanti e bordi sono silenziosi.
+
+Il ciclo Tab principale è Grid, Value, Edit numerico, Edit Shortcuts; Shift+Tab percorre il ciclo inverso. Apri Edit Shortcuts con Invio o Spazio sul pulsante, senza scorciatoia dedicata. Su/Giù seleziona e annuncia comando e combinazione; Home/End e Pagina Su/Giù navigano nell’elenco. Invio acquisisce una combinazione, Escape annulla l’acquisizione; Delete o Disable selected disabilita il comando. Alt+S ricerca per combinazione senza eseguirla. I conflitti vengono segnalati; Reset selected e Reset all ripristinano i default. OK salva e applica, Cancel annulla. Sono configurabili 35 comandi principali; le indicazioni delle scorciatoie seguono le assegnazioni attive e scompaiono se disabilitate. I tasti diretti Keyboard, la navigazione nativa e i comandi interni di sequencer, Song Editor e browser restano fissi. Le scorciatoie vengono salvate localmente, separate dai preset. Disabilitare un comando può rendere il relativo pulsante non raggiungibile direttamente da tastiera; Edit Shortcuts resta accessibile via Tab. Le combinazioni indicate nella guida sono quelle predefinite.
+
+About, Help in otto lingue e sei manuali HTML aggiornati. DSP, preset e ID VST3 invariati rispetto alla 0.99.67. Dettagli: `Doc/RELEASE_NOTES_0.99.68.md`.
 
 ---
 
