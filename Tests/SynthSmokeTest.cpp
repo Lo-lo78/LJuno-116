@@ -5,6 +5,7 @@
 #include "../Source/ParameterCatalog.h"
 #include "../Source/KeyboardScale.h"
 #include "../Source/TriangleTine.h"
+#include "../Source/ShortcutPreferences.h"
 #include <BinaryData.h>
 
 #include <algorithm>
@@ -2841,9 +2842,70 @@ bool linkedFilterHostParametersWork()
         && near (get ("slider472"), -2.0f);
 }
 
+static int testShortcutSettings()
+{
+    using namespace ljuno::shortcuts;
+    Settings settings;
+    int errors = 0;
+    const auto check = [&] (bool ok) { if (! ok) ++errors; };
+    const auto theme = indexOf ("theme");
+    const auto grid = indexOf ("grid");
+    const auto defaultTheme = settings.get (theme);
+    check (defaultTheme == Chord {'K', ctrl | alt});
+    check (settings.change (theme, settings.get (grid)).isNotEmpty());
+    check (settings.change (theme, {'K', alt}).isEmpty());
+    check (settings.assigned ({'K', alt}) == theme);
+    check (settings.hint ("theme") == name ({'K', alt}));
+    check (settings.change (theme, defaultTheme).isEmpty());
+    check (settings.change (theme, {'A', 0}).isNotEmpty());
+    check (settings.get (theme) == defaultTheme);
+    check (settings.change (theme, {K::F4Key, 0}).isEmpty());
+    check (settings.assigned (defaultTheme) < 0 && settings.original (defaultTheme) == theme);
+    check (settings.assigned ({K::F4Key, 0}) == theme);
+    check (settings.change (grid, defaultTheme).isEmpty());
+    check (settings.change (theme, defaultTheme).isNotEmpty());
+    check (fromKey (toKey (defaultTheme)) == defaultTheme);
+    const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory)
+        .getNonexistentChildFile ("ljuno-shortcuts-test", ".xml");
+    check (settings.save (file));
+    const auto restored = Settings::load (file);
+    check (restored.get (theme) == Chord {K::F4Key, 0});
+    check (restored.get (grid) == defaultTheme);
+    check (restored.hint ("grid") == name (defaultTheme));
+    check (restored.hint ("theme") == name ({K::F4Key, 0}));
+    check (settings.hint ("grid") == name (defaultTheme));
+    const auto value = indexOf ("value");
+    check (settings.change (value, {'J', alt}).isEmpty());
+    check (settings.hint ("value") == name ({'J', alt}));
+    check (settings.change (value, disabledChord).isEmpty());
+    check (settings.hint ("value").isEmpty());
+    check (settings.change (theme, disabledChord).isEmpty());
+    check (settings.change (grid, disabledChord).isEmpty());
+    check (settings.assigned (disabledChord) < 0);
+    check (settings.assigned (defaultTheme) < 0);
+    check (name (disabledChord) == "Disabled");
+    check (settings.save (file));
+    const auto disabledRestored = Settings::load (file);
+    check (disabledRestored.get (theme) == disabledChord);
+    check (disabledRestored.get (grid) == disabledChord);
+    check (disabledRestored.hint ("grid").isEmpty());
+    check (disabledRestored.hint ("value").isEmpty());
+    check (settings.change (grid, defaultTheme).isEmpty());
+    check (settings.change (theme, defaultTheme).isNotEmpty());
+    check (settings.change (grid, disabledChord).isEmpty());
+    check (settings.change (theme, defaultTheme).isEmpty());
+    file.deleteFile();
+    settings.reset();
+    check (settings.get (theme) == defaultTheme);
+    std::cout << "Shortcut settings failures: " << errors << "\n";
+    return errors != 0;
+}
+
 int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    if (argc == 2 && juce::String (argv[1]) == "--shortcut-settings-test")
+        return testShortcutSettings();
     if (argc == 2 && juce::String (argv[1]) == "--linked-filter-test")
         return linkedFilterHostParametersWork() ? 0 : 1;
     if (argc == 3 && juce::String (argv[1]) == "--render-ui")

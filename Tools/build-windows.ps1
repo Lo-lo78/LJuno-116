@@ -74,3 +74,13 @@ ctest --test-dir $buildDirectory -C Release -R "^LJunoLinkedFilter" --output-on-
 if ($LASTEXITCODE -ne 0) {
     throw "LJuno-116 TEST135 linked filter regression failed (exit code $LASTEXITCODE)."
 }
+
+ctest --test-dir $buildDirectory -C Release -R "^LJunoParameterKeyboardTest$" --output-on-failure
+if ($LASTEXITCODE -ne 0) {
+    throw "LJuno-116 TEST137 Keyboard theme regression failed (exit code $LASTEXITCODE)."
+}
+
+ctest --test-dir $buildDirectory -C Release -R "^LJunoShortcutSettings$" --output-on-failure
+if ($LASTEXITCODE -ne 0) {
+    throw "LJuno-116 TEST138 shortcut settings regression failed (exit code $LASTEXITCODE)."
+}

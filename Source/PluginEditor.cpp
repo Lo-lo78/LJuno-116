@@ -5,6 +5,7 @@
 #include "GeneratedParameters.h"
 #include "GeneratedPages.h"
 #include "ParameterSearchKey.h"
+#include "ParameterKeyboardTheme.h"
 #include "ScreenReaderAnnouncer.h"
 #include <BinaryData.h>
 #include <algorithm>
@@ -90,6 +91,42 @@ void saveGridRowsPreference (int rows)
     xml->setAttribute ("gridRows", juce::jmax (1, rows));
     file.replaceWithText (xml->toString());
 }
+// Local accessibility preference, independent of APVTS and presets.
+juce::String keyboardThemeAttribute (int pageIndex)
+{
+    return "keyboardTheme_" + juce::String (ljuno::generated::pages[pageIndex].name)
+        .replaceCharacter (' ', '_');
+}
+
+bool loadKeyboardThemePreference (int pageIndex)
+{
+    const auto file = gridSettingsFile();
+    if (file.existsAsFile())
+    {
+        juce::XmlDocument document (file);
+        if (auto xml = document.getDocumentElement())
+            if (xml->hasTagName ("SETTINGS"))
+                return xml->getBoolAttribute (keyboardThemeAttribute (pageIndex), false);
+    }
+    return false;
+}
+
+bool saveKeyboardThemePreference (int pageIndex, bool keyboard)
+{
+    const auto file = gridSettingsFile();
+    file.getParentDirectory().createDirectory();
+    std::unique_ptr<juce::XmlElement> xml;
+    if (file.existsAsFile())
+    {
+        juce::XmlDocument document (file);
+        xml = document.getDocumentElement();
+    }
+    if (xml == nullptr || ! xml->hasTagName ("SETTINGS"))
+        xml = std::make_unique<juce::XmlElement> ("SETTINGS");
+    xml->setAttribute (keyboardThemeAttribute (pageIndex), keyboard);
+    return file.replaceWithText (xml->toString());
+}
+
 // Only actual changes to the focused step should sound. A SequencerState
 // revision also changes when navigating patterns, switching lanes or editing
 // global configuration; those must NOT trigger a micro-audition.
@@ -187,19 +224,28 @@ public:
             }
         }
 
+        const auto valueSlider = findParentComponentOfClass<juce::Slider>();
+        const auto valueBefore = valueSlider != nullptr ? valueSlider->getValue() : 0.0;
+        const auto safeNumeric = juce::Component::SafePointer<ShortcutValueTextEditor> (this);
         // Hand both directions of Tab (and Ctrl+Tab) to the parent editor.
         // A temporary numeric TextEditor would otherwise consume the shortcut
-        // before the custom three-stop focus cycle or page switch sees it.
+        // before the custom four-stop focus cycle or page switch sees it.
         if ((key.getKeyCode() == juce::KeyPress::returnKey
              || key.getKeyCode() == juce::KeyPress::escapeKey
              || key.getKeyCode() == juce::KeyPress::tabKey
-             || (key.getModifiers().isCtrlDown() && key.getModifiers().isShiftDown()
-                 && ! key.getModifiers().isAltDown()
-                 && (juce::CharacterFunctions::toLowerCase (juce::juce_wchar (key.getKeyCode())) == 'a'
-                     || juce::CharacterFunctions::toLowerCase (key.getTextCharacter()) == 'a')))
+             || key.getModifiers().isCtrlDown()
+             || key.getModifiers().isCommandDown()
+             || ljuno::shortcuts::isFunctionKey (key.getKeyCode()))
             && shortcut)
             if (shortcut (key, this))
             {
+                if (safeNumeric == nullptr) return true;
+                if (auto* slider = safeNumeric->findParentComponentOfClass<juce::Slider>())
+                    if (slider->getValue() != valueBefore)
+                    {
+                        safeNumeric->setText (slider->getTextFromValue (slider->getValue()), false);
+                        safeNumeric->selectAll();
+                    }
                 // Ctrl+Shift+A is announced from this numeric field once
                 // the scoped shortcut callback has finished updating UIA.
                 if (key.getModifiers().isCtrlDown() && key.getModifiers().isShiftDown()
@@ -495,6 +541,7 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     : AudioProcessorEditor (&p), processor (p)
 {
     gridRowsPerColumn = loadGridRowsPreference();
+    shortcutSettings = ljuno::shortcuts::Settings::load();
     c64LookAndFeel = std::make_unique<C64LookAndFeel> (
         [this] (const juce::KeyPress& key, juce::Component* source)
         {
@@ -533,7 +580,7 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     // clears it before navigation so it is not repeated for every parameter.
     parameterSelector.setAutomationKeyHandler ([this] (const juce::KeyPress& k)
     {
-        return handleAutomationShortcut (k, parameterSelector);
+        return handleMappedControlShortcut (k, parameterSelector);
     });
     parameterSelector.setLineReadingMode();
     parameterSelector.setTextWhenNothingSelected ("Select a parameter");
@@ -543,7 +590,7 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
 
     parameterValue.setAutomationKeyHandler ([this] (const juce::KeyPress& k)
     {
-        return handleAutomationShortcut (k, parameterValue);
+        return handleMappedControlShortcut (k, parameterValue);
     });
     parameterValue.setSliderStyle (juce::Slider::LinearHorizontal);
     parameterValue.setTextBoxStyle (juce::Slider::TextBoxRight, false, 150, 32);
@@ -628,25 +675,22 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     };
     addAndMakeVisible (parameterValue);
 
-    // The main Tab cycle is Grid -> Value -> numeric Editor -> Grid.
+    // The main Tab cycle is Grid -> Value -> numeric Editor -> Edit Shortcuts -> Grid.
     // The Sequencer, Reset, Initialize, Browser, Save, Help and About remain
     // clickable but are reached by their Alt shortcuts, not Tab/Shift+Tab.
     sequencerButton.setButtonText ("Sequencer step editor");
-    sequencerButton.setDescription ("Alt+Q");
     sequencerButton.setWantsKeyboardFocus (false);
-    sequencerButton.setExplicitFocusOrder (4);
+    sequencerButton.setExplicitFocusOrder (5);
     sequencerButton.onClick = [this] { openSequencerEditor(); };
     addAndMakeVisible (sequencerButton);
 
-    resetParameter.setDescription ("Alt+R");
     resetParameter.setWantsKeyboardFocus (false);
-    resetParameter.setExplicitFocusOrder (5);
+    resetParameter.setExplicitFocusOrder (6);
     resetParameter.onClick = [this] { resetSelectedParameter(); };
     addAndMakeVisible (resetParameter);
 
-    initializeSynth.setDescription ("Alt+I");
     initializeSynth.setWantsKeyboardFocus (false);
-    initializeSynth.setExplicitFocusOrder (6);
+    initializeSynth.setExplicitFocusOrder (7);
     initializeSynth.onClick = [this] { initializeAllParameters(); };
     addAndMakeVisible (initializeSynth);
 
@@ -660,29 +704,43 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     nextPreset.setWantsKeyboardFocus (false);
     nextPreset.setAccessible (false);
 
-    loadPreset.setDescription ("Alt+B");
     loadPreset.setWantsKeyboardFocus (false);
-    loadPreset.setExplicitFocusOrder (7);
+    loadPreset.setExplicitFocusOrder (8);
     loadPreset.onClick = [this] { togglePresetBrowser(); };
     addAndMakeVisible (loadPreset);
 
-    savePreset.setDescription ("Alt+S");
     savePreset.setWantsKeyboardFocus (false);
-    savePreset.setExplicitFocusOrder (8);
+    savePreset.setExplicitFocusOrder (9);
     savePreset.onClick = [this] { showPresetSave(); };
     addAndMakeVisible (savePreset);
 
-    help.setDescription ("Alt+H");
     help.setWantsKeyboardFocus (false);
-    help.setExplicitFocusOrder (9);
+    help.setExplicitFocusOrder (10);
     help.onClick = [this] { showHelpLanguageMenu(); };
     addAndMakeVisible (help);
 
-    aboutButton.setDescription ("Alt+A");
     aboutButton.setWantsKeyboardFocus (false);
-    aboutButton.setExplicitFocusOrder (10);
+    aboutButton.setExplicitFocusOrder (11);
     aboutButton.onClick = [this] { openAbout(); };
     addAndMakeVisible (aboutButton);
+
+    editShortcutsButton.setDescription ("Edit main-window keyboard shortcuts");
+    editShortcutsButton.setWantsKeyboardFocus (true);
+    editShortcutsButton.setExplicitFocusOrder (4);
+    editShortcutsButton.onClick = [this] { openShortcutEditor(); };
+    addAndMakeVisible (editShortcutsButton);
+    addChildComponent (shortcutEditor);
+    shortcutEditor.setVisible (false);
+    shortcutEditor.onSave = [this] (const ljuno::shortcuts::Settings& proposed)
+    {
+        if (! proposed.save()) return false;
+        shortcutSettings = proposed;
+        keyboardThemeShortcutDown = false;
+        updateShortcutHints();
+        return true;
+    };
+    shortcutEditor.onClose = [this] { closeShortcutEditor(); };
+    updateShortcutHints();
 
     const auto aboutText =
         juce::String ("LJuno-116\nVersion: ") + ljunoVersion
@@ -798,10 +856,10 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     sequencerParameterPicker.setVisible (false);
     buildSequencerParameterPickerList();
 
-    for (auto* control : std::array<juce::Component*, 10> {
+    for (auto* control : std::array<juce::Component*, 11> {
              &pageSelector,
              &parameterSelector, &parameterValue, &sequencerButton, &resetParameter, &initializeSynth,
-             &loadPreset, &savePreset, &help, &aboutButton })
+             &loadPreset, &savePreset, &help, &aboutButton, &editShortcutsButton })
     {
         control->addKeyListener (this);
     }
@@ -1010,9 +1068,9 @@ juce::Component* LJuno116AudioProcessorEditor::normaliseFocusTarget (
         return nullptr;
     if (source == &parameterValue || parameterValue.isParentOf (source))
         return &parameterValue;
-    for (auto* control : std::array<juce::Component*, 10> {
+    for (auto* control : std::array<juce::Component*, 11> {
              &pageSelector, &parameterSelector, &parameterValue, &sequencerButton, &resetParameter,
-             &initializeSynth, &loadPreset, &savePreset, &help, &aboutButton })
+             &initializeSynth, &loadPreset, &savePreset, &help, &aboutButton, &editShortcutsButton })
         if (source == control || control->isParentOf (source))
             return control;
     return nullptr;
@@ -1079,7 +1137,10 @@ void LJuno116AudioProcessorEditor::resized()
     area.removeFromTop (14);
     parameterSelector.setBounds (area.removeFromTop (38));
     area.removeFromTop (8);
-    parameterValue.setBounds (area.removeFromTop (42));
+    auto valueRow = area.removeFromTop (42);
+    editShortcutsButton.setBounds (valueRow.removeFromRight (160).withSizeKeepingCentre (160, 36));
+    valueRow.removeFromRight (10);
+    parameterValue.setBounds (valueRow);
     area.removeFromTop (8);
     sequencerButton.setBounds (area.removeFromTop (36).withSizeKeepingCentre (220, 36));
     area.removeFromTop (8);
@@ -1100,6 +1161,7 @@ void LJuno116AudioProcessorEditor::resized()
     help.setBounds (infoButtons.removeFromLeft (140));
     infoButtons.removeFromLeft (20);
     aboutButton.setBounds (infoButtons.removeFromLeft (140));
+    shortcutEditor.setBounds (getLocalBounds().reduced (24));
 
     auto aboutArea = getLocalBounds().withSizeKeepingCentre (700, 430);
     auto aboutCloseArea = aboutArea.removeFromBottom (42);
@@ -1363,6 +1425,7 @@ void LJuno116AudioProcessorEditor::updateParameterList()
     }
 
     displayedPageIndex = pageIndex;
+    parameterSelector.setKeyboardTheme (loadKeyboardThemePreference (pageIndex));
     const auto rememberedIndex = lastParameterIndexByPage.empty() ? 0
         : lastParameterIndexByPage[static_cast<std::size_t> (pageIndex)];
 
@@ -1438,7 +1501,8 @@ bool LJuno116AudioProcessorEditor::syncAutomationIndicator (bool forceQuery)
 
 void LJuno116AudioProcessorEditor::pollAutomationIndicator()
 {
-    if (! isShowing() || aboutOpen || sequencerEditorOpen || presetBrowserOpen || presetSaveOpen
+    releaseKeyboardThemeKeys();
+    if (! isShowing() || shortcutEditor.isVisible() || aboutOpen || sequencerEditorOpen || presetBrowserOpen || presetSaveOpen
         || presetOverwriteConfirmationOpen || presetDeleteConfirmationOpen)
         return;
     if (syncAutomationIndicator (true))
@@ -1517,7 +1581,7 @@ bool LJuno116AudioProcessorEditor::handleAutomationShortcut (
             || juce::CharacterFunctions::toLowerCase (key.getTextCharacter()) == 'a');
     if (! chord) return false;
     if (aboutOpen || sequencerEditorOpen || presetBrowserOpen || presetSaveOpen
-        || presetOverwriteConfirmationOpen || presetDeleteConfirmationOpen
+        || shortcutEditor.isVisible() || presetOverwriteConfirmationOpen || presetDeleteConfirmationOpen
         || presetBrowserNameEditMode != PresetBrowserNameEditMode::none)
         return false;
     auto* param = selectedAutomationParameter();
@@ -1792,7 +1856,7 @@ void LJuno116AudioProcessorEditor::scheduleInitialFocusTransfer()
 
 void LJuno116AudioProcessorEditor::performInitialFocusTransfer()
 {
-    if (! isShowing() || presetBrowserOpen || presetSaveOpen)
+    if (! isShowing() || shortcutEditor.isVisible() || presetBrowserOpen || presetSaveOpen)
         return;
 
     auto* focused = juce::Component::getCurrentlyFocusedComponent();
@@ -2215,10 +2279,10 @@ bool LJuno116AudioProcessorEditor::handleSequencerParameterPickerKey (const juce
 
 void LJuno116AudioProcessorEditor::setMainControlsEnabled (bool enabled)
 {
-    for (auto* control : std::array<juce::Component*, 12> {
+    for (auto* control : std::array<juce::Component*, 13> {
              &pageSelector,
              &parameterSelector, &parameterValue, &sequencerButton, &resetParameter, &initializeSynth,
-             &previousPreset, &nextPreset, &loadPreset, &savePreset, &help, &aboutButton })
+             &previousPreset, &nextPreset, &loadPreset, &savePreset, &help, &aboutButton, &editShortcutsButton })
         control->setEnabled (enabled);
 }
 
@@ -4863,7 +4927,115 @@ void LJuno116AudioProcessorEditor::returnKeyPressed (int row)
     activatePresetBrowserRow (row);
 }
 
-bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
+void LJuno116AudioProcessorEditor::releaseKeyboardThemeKeys()
+{
+    if (keyboardThemeShortcutDown && (shortcutSettings.get ("theme") == ljuno::shortcuts::disabledChord
+        || ! juce::KeyPress::isKeyCurrentlyDown (shortcutSettings.get ("theme").code)))
+        keyboardThemeShortcutDown = false;
+    if (keyboardDirectKeyDown != 0 && ! juce::KeyPress::isKeyCurrentlyDown (keyboardDirectKeyDown))
+        keyboardDirectKeyDown = 0;
+}
+
+bool LJuno116AudioProcessorEditor::keyStateChanged (bool isKeyDown, juce::Component*)
+{
+    if (! isKeyDown) releaseKeyboardThemeKeys();
+    return false;
+}
+
+bool LJuno116AudioProcessorEditor::mainShortcutContext() const
+{
+    return ! shortcutEditor.isVisible() && ! aboutOpen && ! sequencerEditorOpen
+        && ! presetBrowserOpen && ! presetSaveOpen && ! presetOverwriteConfirmationOpen
+        && ! presetDeleteConfirmationOpen && presetBrowserNameEditMode == PresetBrowserNameEditMode::none;
+}
+
+void LJuno116AudioProcessorEditor::updateShortcutHints()
+{
+    const auto hint = [this] (const char* id) { return shortcutSettings.hint (id); };
+    pageSelector.shortcutHint = hint ("section");
+    parameterSelector.shortcutHint = hint ("grid");
+    parameterValue.shortcutHint = hint ("value");
+    // Remove stale focus hints; next entry exposes the current binding.
+    pageSelector.setLineReadingMode();
+    parameterSelector.setLineReadingMode();
+    parameterValue.setLineReadingMode();
+    sequencerButton.setDescription (hint ("sequencer"));
+    resetParameter.setDescription (hint ("reset"));
+    initializeSynth.setDescription (hint ("initialize"));
+    loadPreset.setDescription (hint ("browser"));
+    savePreset.setDescription (hint ("save"));
+    help.setDescription (hint ("help"));
+    aboutButton.setDescription (hint ("about"));
+}
+
+void LJuno116AudioProcessorEditor::openShortcutEditor()
+{
+    if (! mainShortcutContext()) return;
+    rememberOverlayReturnFocus();
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    shortcutReturnToNumeric = focused != nullptr && parameterValue.isParentOf (focused)
+        && dynamic_cast<juce::TextEditor*> (focused) != nullptr;
+    cancelPendingUpdate();
+    pendingShortcutFocusTarget = nullptr;
+    parameterValue.hideTextBox (false);
+    shortcutSettings = ljuno::shortcuts::Settings::load();
+    updateShortcutHints();
+    setMainControlsEnabled (false);
+    shortcutEditor.open (shortcutSettings);
+}
+
+void LJuno116AudioProcessorEditor::closeShortcutEditor()
+{
+    if (! shortcutEditor.isVisible()) return;
+    shortcutEditor.setVisible (false);
+    setMainControlsEnabled (true);
+    if (shortcutReturnToNumeric)
+    {
+        shortcutReturnToNumeric = false;
+        overlayReturnFocusTarget = nullptr;
+        parameterValue.showTextBox();
+    }
+    else restoreOverlayReturnFocus (parameterSelector);
+}
+
+bool LJuno116AudioProcessorEditor::handleMappedControlShortcut (const juce::KeyPress& key, juce::Component& source)
+{
+    if (! mainShortcutContext()) return false;
+    const auto chord = ljuno::shortcuts::fromKey (key);
+    if (shortcutSettings.assigned (chord) >= 0
+        || shortcutSettings.original (chord) >= 0)
+        return keyPressed (key, &source);
+    return false;
+}
+
+bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& physicalKey,
+                                                juce::Component* originatingComponent)
+{
+    if (shortcutEditor.isVisible()) return false;
+    if (mainShortcutContext())
+    {
+        const auto chord = ljuno::shortcuts::fromKey (physicalKey);
+        // A focused button uses native activation keys, not a global shortcut.
+        // Consume Space here before the main transport handler can see it.
+        if (originatingComponent == &editShortcutsButton && chord.mods == 0
+            && (chord.code == juce::KeyPress::returnKey || chord.code == juce::KeyPress::spaceKey))
+        {
+            editShortcutsButton.triggerClick();
+            return true;
+        }
+        if (const auto row = shortcutSettings.assigned (chord); row >= 0)
+        {
+            const auto original = ljuno::shortcuts::definitions[static_cast<size_t> (row)].original;
+            const auto handled = dispatchKeyPressed (ljuno::shortcuts::toKey (original), originatingComponent);
+            return handled || chord != original;
+        }
+        // A reassigned default is no longer an active alias.
+        if (shortcutSettings.original (chord) >= 0) return true;
+    }
+    return dispatchKeyPressed (physicalKey, originatingComponent);
+}
+
+bool LJuno116AudioProcessorEditor::dispatchKeyPressed (const juce::KeyPress& key,
                                                 juce::Component* originatingComponent)
 {
     const auto keyCode = key.getKeyCode();
@@ -5423,6 +5595,51 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
         return handled;
     }
 
+    // Ctrl+Alt+K changes only the current parameter section. On Windows
+    // isCommandDown() aliases Ctrl, so it must not exclude this shortcut.
+    const auto themeModifiers = key.getModifiers();
+    if (! presetSaveOpen && themeModifiers.isCtrlDown() && themeModifiers.isAltDown()
+        && ! themeModifiers.isShiftDown() && (keyCode == 'K' || keyCode == 'k'))
+    {
+        if (! keyboardThemeShortcutDown)
+        {
+            keyboardThemeShortcutDown = true;
+            const int page = pageSelector.getSelectedItemIndex();
+            if (juce::isPositiveAndBelow (page, static_cast<int> (std::size (ljuno::generated::pages))))
+            {
+                const bool keyboard = ! parameterSelector.isKeyboardTheme();
+                if (saveKeyboardThemePreference (page, keyboard))
+                {
+                    parameterSelector.setKeyboardTheme (keyboard);
+                    mainParameterSearch.reset();
+                    announceMessage (keyboard ? "Keyboard" : "Standard");
+                }
+                else
+                    announceMessage ("Could not save keyboard theme");
+            }
+        }
+        return true;
+    }
+
+    // Alt+Up/Down in the Keyboard grid selects the first parameter of the
+    // adjacent block. At the edges it must never change the value instead.
+    if (originatingComponent == &parameterSelector && parameterSelector.isKeyboardTheme()
+        && themeModifiers.isAltDown() && ! themeModifiers.isCtrlDown()
+        && ! themeModifiers.isCommandDown() && ! themeModifiers.isShiftDown()
+        && (keyCode == juce::KeyPress::upKey || keyCode == juce::KeyPress::downKey))
+    {
+        const int target = ljuno::parameterKeyboard::blockTarget (
+            parameterSelector.getSelectedItemIndex(), keyCode == juce::KeyPress::downKey ? 1 : -1,
+            static_cast<int> (visibleParameterIndices.size()));
+        if (target >= 0)
+        {
+            parameterSelector.setLineReadingMode();
+            mainParameterSearch.reset();
+            setParameterListIndex (target);
+        }
+        return true;
+    }
+
     // Windows JUCE reports Command as Ctrl (isCommandDown() aliases Ctrl
     // on this platform). TEST125 incorrectly required !isCommandDown(), so
     // Ctrl+Tab and Ctrl+Shift+Tab could NEVER reach selectRelativePage().
@@ -5462,8 +5679,8 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
         return true;
     }
 
-    // Exactly three stops in the MAIN Tab cycle, in both directions:
-    // Grid -> Value -> numeric Editor -> Grid (reverse for Shift+Tab).
+    // Exactly four stops in the MAIN Tab cycle, in both directions:
+    // Grid -> Value -> numeric Editor -> Edit Shortcuts -> Grid (reverse for Shift+Tab).
     // Page selector (Alt+D), Sequencer (Alt+Q), About (Alt+A), etc. are
     // shortcut-only and are intentionally excluded. Modal focus cycles were
     // handled above and retain their independent behavior.
@@ -5479,12 +5696,12 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
             // requestShortcutFocus commits/closes the numeric editor on the
             // message loop, safely AFTER this TextEditor::keyPressed() returns.
             requestShortcutFocus (backwards ? static_cast<juce::Component&> (parameterValue)
-                                            : static_cast<juce::Component&> (parameterSelector));
+                                            : static_cast<juce::Component&> (editShortcutsButton));
         }
         else if (originatingComponent == &parameterSelector)
         {
             if (backwards)
-                parameterValue.showTextBox();
+                requestShortcutFocus (editShortcutsButton);
             else
             {
                 parameterValue.setEntryAccessibility();
@@ -5500,6 +5717,16 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
             }
             else
                 parameterValue.showTextBox();
+        }
+        else if (originatingComponent == &editShortcutsButton)
+        {
+            if (backwards)
+                parameterValue.showTextBox();
+            else
+            {
+                parameterSelector.setEntryAccessibility();
+                requestShortcutFocus (parameterSelector);
+            }
         }
         else
         {
@@ -5643,8 +5870,8 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
 
         if (character == 'l')
         {
-            // Alt+L should produce the same complete native focus announcement
-            // as entering the grid with Tab, with Alt+L appended as the hint.
+            // The mapped grid command produces the same focus announcement
+            // as Tab, using the current shortcut hint.
             parameterSelector.setEntryAccessibility();
             requestShortcutFocus (parameterSelector);
             return true;
@@ -5726,6 +5953,34 @@ bool LJuno116AudioProcessorEditor::keyPressed (const juce::KeyPress& key,
         { setParameterListIndex (0); return true; }
         if (key.getModifiers().isCtrlDown() && keyCode == juce::KeyPress::endKey)
         { setParameterListIndex (static_cast<int> (visibleParameterIndices.size()) - 1); return true; }
+        // Reuse the existing value and Step engine. Unassigned direct keys
+        // are consumed silently, never falling back to native type-ahead.
+        if (parameterSelector.isKeyboardTheme() && ! key.getModifiers().isAnyModifierKeyDown())
+        {
+            const int offset = ljuno::parameterKeyboard::keyOffset (keyCode);
+            if (offset >= 0)
+            {
+                const int current = parameterSelector.getSelectedItemIndex();
+                const int target = ljuno::parameterKeyboard::keyTarget (current, offset,
+                    static_cast<int> (visibleParameterIndices.size()));
+                if (target >= 0 && keyboardDirectKeyDown != keyCode)
+                {
+                    keyboardDirectKeyDown = keyCode;
+                    mainParameterSearch.reset();
+                    if (target == current) announceMessage (parameterSelector.getText());
+                    else setParameterListIndex (target);
+                }
+                return true;
+            }
+            if (keyCode == juce::KeyPress::upKey)       { changeSelectedValue (1, false); return true; }
+            if (keyCode == juce::KeyPress::downKey)     { changeSelectedValue (-1, false); return true; }
+            if (keyCode == juce::KeyPress::leftKey)     { changeStepWidth (-1); return true; }
+            if (keyCode == juce::KeyPress::rightKey)    { changeStepWidth (1); return true; }
+            if (keyCode == juce::KeyPress::pageUpKey)   { changeSelectedValue (1, true); return true; }
+            if (keyCode == juce::KeyPress::pageDownKey) { changeSelectedValue (-1, true); return true; }
+            if (keyCode == juce::KeyPress::homeKey)     { setSelectedValueToBoundary (true); return true; }
+            if (keyCode == juce::KeyPress::endKey)      { setSelectedValueToBoundary (false); return true; }
+        }
         if (keyCode == juce::KeyPress::homeKey)
         {
             const auto current = parameterSelector.getSelectedItemIndex();

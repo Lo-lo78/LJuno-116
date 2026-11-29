@@ -10,6 +10,7 @@
 #include <utility>
 #include "PluginProcessor.h"
 #include "IncrementalParameterSearch.h"
+#include "ShortcutEditorPanel.h"
 
 class LJunoAboutTextEditor final : public juce::TextEditor
 {
@@ -38,6 +39,7 @@ private:
 class LJunoPageComboBox final : public juce::ComboBox
 {
 public:
+    juce::String shortcutHint;
     void setLineReadingMode()
     {
         // Keep the persistent accessibility metadata minimal so a screen-reader
@@ -53,7 +55,7 @@ public:
         // This makes Tab/Shift+Tab and Alt+D equally reliable in hosted plug-ins,
         // where keyboard focus alone is not always forwarded to UIA by the host.
         setTitle ("Page");
-        setDescription ("Alt+D");
+        setDescription (shortcutHint);
         juce::ComboBox::focusGained (cause);
 
         juce::Timer::callAfterDelay (1,
@@ -76,6 +78,7 @@ public:
 class LJunoParameterComboBox final : public juce::ComboBox
 {
 public:
+    juce::String shortcutHint;
     using KeyHandler = std::function<bool (const juce::KeyPress&)>;
     void setAutomationKeyHandler (KeyHandler handler) { automationKeyHandler = std::move (handler); }
     bool keyPressed (const juce::KeyPress& key) override
@@ -92,10 +95,13 @@ public:
         setDescription (juce::String());
     }
 
+    void setKeyboardTheme (bool enabled) noexcept { keyboardTheme = enabled; }
+    bool isKeyboardTheme() const noexcept { return keyboardTheme; }
+
     void setEntryAccessibility()
     {
-        setTitle ("Grid");
-        setDescription ("Alt+L");
+        setTitle (keyboardTheme ? "Keyboard" : "Grid");
+        setDescription (shortcutHint);
     }
 
     void focusGained (FocusChangeType cause) override
@@ -124,11 +130,13 @@ public:
     }
 private:
     KeyHandler automationKeyHandler;
+    bool keyboardTheme = false;
 };
 
 class LJunoValueSlider final : public juce::Slider
 {
 public:
+    juce::String shortcutHint;
     using KeyHandler = std::function<bool (const juce::KeyPress&)>;
     void setAutomationKeyHandler (KeyHandler handler) { automationKeyHandler = std::move (handler); }
     bool keyPressed (const juce::KeyPress& key) override
@@ -158,7 +166,7 @@ public:
         const auto entryName = "Value. " + compactName;
         setTitle (entryName);
         setName (entryName);
-        setDescription ("Alt+V");
+        setDescription (shortcutHint);
     }
 
     void focusGained (FocusChangeType cause) override
@@ -213,6 +221,16 @@ private:
     juce::TextButton savePreset { "Save preset" };
     juce::TextButton help { "Help" };
     juce::TextButton aboutButton { "About" };
+    juce::TextButton editShortcutsButton { "Edit Shortcuts" };
+    ljuno::shortcuts::Settings shortcutSettings;
+    ljuno::shortcuts::EditorPanel shortcutEditor;
+    bool shortcutReturnToNumeric = false;
+    void openShortcutEditor();
+    void closeShortcutEditor();
+    void updateShortcutHints();
+    bool mainShortcutContext() const;
+    bool handleMappedControlShortcut (const juce::KeyPress&, juce::Component&);
+    bool dispatchKeyPressed (const juce::KeyPress&, juce::Component*);
     LJunoAboutTextEditor aboutInfo { "About LJuno-116" };
     juce::TextButton aboutProject { "Project" };
     juce::TextButton aboutContact { "Contact" };
@@ -275,6 +293,8 @@ private:
     int initialFocusTransferAttempts = 0;
     int stepWidthIndex = 0;
     int gridRowsPerColumn = 8;
+    bool keyboardThemeShortcutDown = false;
+    int keyboardDirectKeyDown = 0;
     bool valueTextEditorShortcutActive = false;
     juce::Component* valueTextEditorAnnouncementSource = nullptr;
     juce::Component* pendingShortcutFocusTarget = nullptr;
@@ -458,6 +478,8 @@ private:
     void selectedRowsChanged (int) override;
     void returnKeyPressed (int) override;
     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+    bool keyStateChanged (bool, juce::Component*) override;
+    void releaseKeyboardThemeKeys();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LJuno116AudioProcessorEditor)
 };

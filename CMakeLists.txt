@@ -48,6 +48,9 @@ target_sources(LJuno116 PRIVATE
     Source/PluginEditor.h
     Source/IncrementalParameterSearch.h
     Source/ParameterSearchKey.h
+    Source/ParameterKeyboardTheme.h
+    Source/ShortcutPreferences.h
+    Source/ShortcutEditorPanel.h
     Source/PluginProcessor.cpp
     Source/PluginProcessor.h
     Source/MidiStepEntryQueue.h
@@ -137,4 +140,13 @@ target_compile_features(LJunoLinkedFilterTest PRIVATE cxx_std_20)
 add_test(NAME LJunoLinkedFilterMath COMMAND LJunoLinkedFilterTest)
 if(LJUNO_BUILD_SMOKE_TEST)
     add_test(NAME LJunoLinkedFilterHost COMMAND LJuno116SmokeTest --linked-filter-test)
+endif()
+
+# TEST137: independent keyboard parameter-selection mathematics.
+add_executable(LJunoParameterKeyboardTest Tests/ParameterKeyboardThemeTests.cpp)
+target_compile_features(LJunoParameterKeyboardTest PRIVATE cxx_std_20)
+add_test(NAME LJunoParameterKeyboardTest COMMAND LJunoParameterKeyboardTest)
+
+if(LJUNO_BUILD_SMOKE_TEST)
+    add_test(NAME LJunoShortcutSettings COMMAND LJuno116SmokeTest --shortcut-settings-test)
 endif()

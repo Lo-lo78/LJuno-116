@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TEST126: main Tab loop excludes buttons; Windows Ctrl+Tab can reach page navigation."""
+"""TEST126: main Tab loop excludes shortcut-only buttons; Windows Ctrl+Tab can reach page navigation."""
 from pathlib import Path
 import unittest
 
@@ -9,7 +9,7 @@ WORKFLOW=(ROOT/'.github/workflows/build-windows.yml').read_text('utf-8')
 
 class FocusNavigation(unittest.TestCase):
     def test_windows_ctrl_tab_does_not_reject_command_alias(self):
-        section=EDITOR.split('// Windows JUCE reports Command as Ctrl',1)[1].split('// Exactly three stops',1)[0]
+        section=EDITOR.split('// Windows JUCE reports Command as Ctrl',1)[1].split('// Exactly four stops',1)[0]
         self.assertIn('key.getModifiers().isCtrlDown()', section)
         self.assertNotIn('! key.getModifiers().isCommandDown()', section)
         self.assertIn('selectRelativePage (delta);',section)
@@ -24,8 +24,8 @@ class FocusNavigation(unittest.TestCase):
         self.assertIn('if (next == pageSelector.getSelectedId())\n        return;', block)
         self.assertLess(block.index('if (next == pageSelector.getSelectedId())'),block.index('announcePage();'))
 
-    def test_main_tab_cycle_is_three_stop_both_directions(self):
-        block=EDITOR.split('// Exactly three stops in the MAIN Tab cycle',1)[1].split("if (key.getModifiers().isAltDown()\n        && juce::CharacterFunctions::toLowerCase (key.getTextCharacter()) == 'c'",1)[0]
+    def test_main_tab_cycle_is_four_stop_both_directions(self):
+        block=EDITOR.split('// Exactly four stops in the MAIN Tab cycle',1)[1].split("if (key.getModifiers().isAltDown()\n        && juce::CharacterFunctions::toLowerCase (key.getTextCharacter()) == 'c'",1)[0]
         self.assertIn('const bool backwards = key.getModifiers().isShiftDown()',block)
         self.assertIn('originatingComponent == &parameterSelector',block)
         self.assertIn('originatingComponent == &parameterValue',block)

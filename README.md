@@ -1,3 +1,9 @@
+## TEST140 — Edit Shortcuts (sperimentale, 0.99.67)
+
+Il pulsante Edit Shortcuts è raggiungibile con Tab subito dopo l'edit numerico, senza scorciatoia dedicata. Invio o Spazio lo aprono. 35 comandi personalizzabili, ricerca Alt+S, Delete per disabilitare, controllo conflitti, ripristino e salvataggio locale indipendente dai preset. Il tema Keyboard resta memorizzato per sezione. I comandi interni di sequencer, Song Editor e browser non sono ancora personalizzabili. Vedi `Doc/TEST140_TAB_SHORTCUTS.md`.
+
+---
+
 ## LJuno-116 0.99.67 — Public release (25 novembre 2026)
 
 Release basata su TEST135, con otto nuovi parametri automatizzabili e ID precedenti invariati.
