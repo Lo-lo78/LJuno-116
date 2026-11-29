@@ -15,6 +15,18 @@ public:
     bool keyPressed (const juce::KeyPress& key) override
     { return onKey ? onKey (key) : true; }
 };
+// A hosted JUCE ListBox may receive the key in its own handler before
+// component listeners. Route navigation explicitly at both entry points.
+class CommandList final : public juce::ListBox
+{
+public:
+    std::function<bool (const juce::KeyPress&)> onKey;
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (onKey && onKey (key)) return true;
+        return juce::ListBox::keyPressed (key);
+    }
+};
 class EditorPanel final : public juce::Component, private juce::ListBoxModel, private juce::KeyListener
 {
 public:
@@ -25,6 +37,8 @@ public:
         heading.setText ("Edit Shortcuts - Main window", juce::dontSendNotification);
         instructions.setText ("Enter: change. Delete: disable. Alt+S: search. OK saves; Cancel discards.", juce::dontSendNotification);
         list.setModel (this);
+        list.setWantsKeyboardFocus (true);
+        list.onKey = [this] (const juce::KeyPress& key) { return keyPressed (key, &list); };
         list.setTitle ("Commands and assigned shortcuts");
         list.setMultipleSelectionEnabled (false);
         list.setRowHeight (28);
@@ -65,6 +79,17 @@ public:
         setVisible (true);
         toFront (false);
         focus (list);
+        // Refresh after the overlay has become visible and the host has
+        // processed the focus change, as for the main preset browser.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<EditorPanel> (this)]
+        {
+            if (safe == nullptr || ! safe->isShowing() || safe->capturing) return;
+            auto* current = juce::Component::getCurrentlyFocusedComponent();
+            if (current == nullptr || ! safe->isParentOf (current))
+                focus (safe->list);
+            if (safe->list.hasKeyboardFocus (true))
+                safe->announceSelectedRow();
+        });
     }
     void paint (juce::Graphics& g) override
     {
@@ -89,7 +114,7 @@ private:
     Settings pending;
     bool capturing = false, lookup = false;
     juce::Label heading, instructions, status;
-    juce::ListBox list;
+    CommandList list;
     CaptureField capture;
     juce::TextButton changeButton {"Change"}, disableButton {"Disable selected"}, resetButton {"Reset selected"}, resetAllButton {"Reset all"}, okButton {"OK"}, cancelButton {"Cancel"};
     int getNumRows() override { return static_cast<int> (definitions.size()); }
@@ -105,6 +130,40 @@ private:
         g.setColour (selected ? juce::Colours::black : juce::Colours::white);
         g.setFont (15.0f);
         g.drawFittedText (getNameForRow (row), 6, 0, w - 12, h, juce::Justification::centredLeft, 1);
+    }
+    void selectedRowsChanged (int row) override
+    {
+        if (isShowing() && ! capturing && list.hasKeyboardFocus (true)
+            && juce::isPositiveAndBelow (row, getNumRows()))
+            report (getNameForRow (row));
+    }
+    void announceSelectedRow()
+    {
+        const auto row = list.getSelectedRow();
+        if (juce::isPositiveAndBelow (row, getNumRows()))
+            report (getNameForRow (row));
+    }
+    bool navigateList (Chord chord)
+    {
+        if (chord.mods != 0) return false;
+        const auto count = getNumRows();
+        if (count <= 0) return false;
+        const auto row = list.getSelectedRow();
+        int target = row;
+        if (chord.code == K::upKey) target = row - 1;
+        else if (chord.code == K::downKey) target = row + 1;
+        else if (chord.code == K::homeKey) target = 0;
+        else if (chord.code == K::endKey) target = count - 1;
+        else if (chord.code == K::pageUpKey) target = row - juce::jmax (1, list.getHeight() / list.getRowHeight());
+        else if (chord.code == K::pageDownKey) target = row + juce::jmax (1, list.getHeight() / list.getRowHeight());
+        else return false;
+        target = juce::jlimit (0, count - 1, target);
+        if (target != row)
+        {
+            list.selectRow (target);
+            list.scrollToEnsureRowIsOnscreen (target);
+        }
+        return true; // Consume the navigation key even at silent boundaries.
     }
     void returnKeyPressed (int) override { beginCapture(); }
     void refresh() { list.updateContent(); list.repaint(); }
@@ -156,8 +215,8 @@ private:
         const auto chord = fromKey (key);
         if (capturing && (source == &capture || capture.isParentOf (source)))
         {
-            if (chord.code == K::escapeKey && chord.mods == 0) { finishCapture(); return true; }
-            if (chord.code == K::tabKey && (chord.mods == 0 || chord.mods == shift)) { finishCapture(); return true; }
+            if (chord.code == K::escapeKey && chord.mods == 0) { finishCapture(); announceSelectedRow(); return true; }
+            if (chord.code == K::tabKey && (chord.mods == 0 || chord.mods == shift)) { finishCapture(); announceSelectedRow(); return true; }
             if (lookup)
             {
                 const auto row = pending.assigned (chord);
@@ -185,8 +244,10 @@ private:
                 if (stops[static_cast<size_t> (i)] == source || stops[static_cast<size_t> (i)]->isParentOf (source)) current = i;
             const auto next = (current + (chord.mods == shift ? 6 : 1)) % 7;
             focus (*stops[static_cast<size_t> (next)]);
+            if (next == 0) announceSelectedRow();
             return true;
         }
+        if ((source == &list || list.isParentOf (source)) && navigateList (chord)) return true;
         if ((source == &list || list.isParentOf (source)) && chord.code == K::deleteKey && chord.mods == 0) { disableSelected(); return true; }
         if ((source == &list || list.isParentOf (source)) && chord.code == K::returnKey && chord.mods == 0) { beginCapture(); return true; }
         if (auto* button = dynamic_cast<juce::Button*> (source))

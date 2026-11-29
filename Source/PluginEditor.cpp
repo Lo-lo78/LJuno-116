@@ -570,7 +570,11 @@ LJuno116AudioProcessorEditor::LJuno116AudioProcessorEditor (LJuno116AudioProcess
     pageSelector.setLineReadingMode();
     pageSelector.onChange = [this]
     {
+        const auto previousPage = displayedPageIndex;
         updateParameterList();
+        // The native ComboBox already announces the selected section name.
+        if (displayedPageIndex != previousPage && parameterSelector.isKeyboardTheme())
+            announceMessage ("Keyboard");
     };
     pageSelector.setExplicitFocusOrder (1);
     addAndMakeVisible (pageSelector);
@@ -1293,8 +1297,12 @@ void LJuno116AudioProcessorEditor::announcePage()
                                     static_cast<int> (std::size (ljuno::generated::pages))))
         return;
 
-    // Match the native ComboBox Up/Down announcement: page name only.
-    announceMessage (ljuno::generated::pages[static_cast<std::size_t> (pageIndex)].name);
+    // Add only the Keyboard suffix for sections using the alternative theme.
+    // Standard sections retain the existing page-only announcement.
+    auto message = juce::String (ljuno::generated::pages[static_cast<std::size_t> (pageIndex)].name);
+    if (parameterSelector.isKeyboardTheme())
+        message += ", Keyboard";
+    announceMessage (message);
 }
 
 void LJuno116AudioProcessorEditor::updateParameterList()
