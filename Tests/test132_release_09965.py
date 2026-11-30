@@ -4,9 +4,9 @@ from pathlib import Path
 import re
 R=Path(__file__).resolve().parents[1]
 def t(path): return (R/path).read_text(encoding='utf-8')
-assert 'ljunoVersion = "0.99.68"' in t('Source/PluginEditor.cpp')
-assert 'ljunoReleaseDate = "29 November 2026"' in t('Source/PluginEditor.cpp')
-assert 'project(LJuno116 VERSION 0.99.68 ' in t('CMakeLists.txt')
+assert 'ljunoVersion = "0.99.69"' in t('Source/PluginEditor.cpp')
+assert 'ljunoReleaseDate = "30 November 2026"' in t('Source/PluginEditor.cpp')
+assert 'project(LJuno116 VERSION 0.99.69 ' in t('CMakeLists.txt')
 assert 'LJuno-116-0.99.66-SID-AY-Noise-Continuity-Windows-VST3' in t('.github/workflows/build-windows.yml')
 assert (R/'Doc/RELEASE_NOTES_0.99.65.md').exists()
 assert (R/'Doc/RELEASE_NOTES_0.99.64.md').exists()

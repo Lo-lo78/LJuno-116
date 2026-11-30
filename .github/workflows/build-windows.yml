@@ -87,7 +87,7 @@ jobs:
         with:
           # Historical: LJuno-116-0.99.66-SID-AY-Noise-Continuity-Windows-VST3
           # Historical: name: LJuno-116-0.99.67-Linked-Filters-Windows-VST3
-          name: LJuno-116-0.99.68-Keyboard-Theme-Edit-Shortcuts-Windows-VST3
+          name: LJuno-116-0.99.69-Keyboard-Theme-Edit-Shortcuts-Windows-VST3
           path: LJuno-116-Windows-VST3.zip
           if-no-files-found: error
           retention-days: 14
