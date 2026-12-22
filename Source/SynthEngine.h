@@ -12,6 +12,7 @@
 #include "SequencerStepAudition.h"
 #include "SamplerRoomReverb.h"
 #include "ChipNoiseState.h"
+#include "WarmFilter.h"
 
 namespace ljuno
 {
@@ -196,6 +197,7 @@ private:
         std::array<BiquadState, 3> formantLeft, formantRight;
         std::array<RoutedFilterState, 3> routedFilters;
         std::array<LocalFilterState, 3> localFilters;
+        std::array<warmFilter::Stereo, 3> warmFilters;
         FormantCoefficients formantCoefficients;
         float formantPosition = -1.0f;
         int formantControlCounter = 0;
@@ -399,6 +401,9 @@ private:
         bool lowPassLayer1 = true, lowPassLayer2 = true, lowPassNoise = true;
         bool highPassLayer1 = true, highPassLayer2 = true, highPassNoise = true;
         bool formantLayer1 = true, formantLayer2 = true, formantNoise = true;
+        std::array<unsigned, 3> warmMask {};
+        std::array<float, 3> warmCutoff { 1200.0f, 1200.0f, 1200.0f };
+        std::array<float, 3> warmResonance {};
         float lowPassCutoff = 1.0f, lowPassResonance = 0.0f;
         float highPassCutoff = 0.0f, highPassResonance = 0.0f;
         std::array<float, 3> localLowPassCutoff { 1.0f, 1.0f, 1.0f };

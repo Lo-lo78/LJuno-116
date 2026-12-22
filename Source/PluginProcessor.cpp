@@ -1159,6 +1159,8 @@ void LJuno116AudioProcessor::setStateInformation (const void* data, int size)
             const auto sequencerData = state.getProperty ("sequencerData").toString();
             // The physical cutoff pair is authoritative when restoring projects.
             // Suppress the derived macro while APVTS loads individual values.
+            // Missing newer parameters, including the 0.99.70 Warm switches,
+            // must use their defaults rather than the previous loaded patch.
             for (const auto& descriptor : ljuno::generated::parameters)
             {
                 if (descriptor.sliderNumber < 465)

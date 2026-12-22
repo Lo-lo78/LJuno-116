@@ -3,7 +3,7 @@ import re
 R=Path(__file__).resolve().parents[1]
 def read(path):return (R/path).read_text(encoding='utf-8')
 params=read('Source/GeneratedParameters.h')
-assert [int(x) for x in re.findall(r'^\s*\{\s*(\d+),\s*"slider\d+"',params,re.M)]==list(range(1,473))
+assert [int(x) for x in re.findall(r'^\s*\{\s*(\d+),\s*"slider\d+"',params,re.M)]==list(range(1,488))
 assert '"HP Key Follow", -4.2f, 4.2f, 0.01f, 0.08f' in params
 pages=read('Source/GeneratedPages.h')
 assert '"slider017", "slider466", "slider018"' in pages

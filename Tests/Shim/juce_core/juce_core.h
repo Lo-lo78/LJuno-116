@@ -1,4 +1,4 @@
-// Minimal JUCE-compatible TEST SHIM for SequencerState unit tests only.
+// Minimal JUCE-compatible TEST SHIM for offline DSP and SequencerState unit tests only.
 // Not included in the VST3 build.
 #pragma once
 #include <algorithm>
@@ -8,6 +8,13 @@
 #include <string>
 #include <vector>
 namespace juce {
+using int64 = std::int64_t;
+using uint8 = std::uint8_t;
+template<typename T> T jmax(T a,T b){return std::max(a,b);}
+template<typename T> T jmin(T a,T b){return std::min(a,b);}
+template<typename... T> void ignoreUnused(T&&...){}
+template<typename T> struct MathConstants {static constexpr T pi = T(3.1415926535897932384626433832795), twoPi = T(6.283185307179586476925286766559);};
+struct Decibels {template<typename T> static T decibelsToGain(T db,T floor=T(-100)){return db>floor?std::pow(T(10),db*T(.05)):T(0);}};
 template<typename T> T jlimit(T lo, T hi, T v) { return std::clamp(v, lo, hi); }
 template<typename T> int roundToInt(T v) { return static_cast<int>(std::round(v)); }
 template<typename T> bool isPositiveAndBelow(T index, T upper) { return index >= 0 && index < upper; }
@@ -41,6 +48,7 @@ struct MemoryInputStream {
  int readInt(){uint32_t v=0;for(int i=0;i<4;++i) v|=static_cast<uint32_t>(static_cast<unsigned char>(readByte()))<<(8*i);return static_cast<int>(v);}
  float readFloat(){auto raw=static_cast<uint32_t>(readInt()); float f=0; std::memcpy(&f,&raw,4);return f;}
  bool readBool(){return readByte()!=0;}
+ int64 getNumBytesRemaining() const {return static_cast<int64>(len-pos);}
 };
 struct Base64 {
  static String toBase64(const void* data, size_t n){

@@ -1,4 +1,26 @@
-# LJuno-116 0.99.69 — 30 November 2026
+# LJuno-116 0.99.70 — 22 December 2026
+
+In Filter Routing each source (L1, L2, Noise) has Warm LP, Warm BP, Warm HP (Off/On), Warm Cutoff (0–2047, step 1, default 1200) and Warm Resonance (0–15, step 0.1, default 0). All switches default to Off; earlier presets retain the original sound.
+
+LP, BP and HP are combinable outputs of the original Biscot 8580 Warm filter, not cascaded filters. Enabling any tap replaces the local and main LP/HP filters only for its source; disabling all three restores the original filters. Formant, saturation, routing and effects remain available. Cutoff and resonance are shared by the enabled taps of each source; the old cutoff, resonance and slope do not affect that Warm source.
+
+Envelope and velocity modulation continue to work. LP or LP+BP uses LP cutoff modulation; HP or HP+BP uses HP modulation. BP alone or LP+HP (including all three) uses the average of LP and HP movement in octaves, including key follow, LFO, Arp and Micro Motion. The existing BP LFO depth is not doubled. Switching filter engines resets only the affected source and may cause a transient in a held note; switching active taps retains the filter state.
+
+Try Warm LP L1 On with a low Warm Cutoff L1, all three L2 switches Off, and Warm BP Noise On. The 15 new controls support host automation and sequencer Parameter Locks. Find Filter Routing via the section list (Alt+D by default).
+
+In Filter Routing, per ogni sorgente (L1, L2, Noise) trovi Warm LP, Warm BP, Warm HP (Off/On), Warm Cutoff (0–2047, passo 1, default 1200) e Warm Resonance (0–15, passo 0,1, default 0). Tutti gli interruttori partono da Off e i preset precedenti mantengono il percorso originale.
+
+LP, BP e HP sono tre uscite combinabili del filtro originale Biscot 8580 Warm, non tre filtri in cascata. Attivandone almeno una si sostituiscono i filtri locali e LP/HP principali della sola sorgente interessata; disattivandole tutte si ritorna al filtro tradizionale. Formante, saturazione, routing ed effetti restano disponibili. Le bande attive di ogni sorgente condividono cutoff e risonanza; cutoff, risonanza e pendenza tradizionali non agiscono sulla sorgente Warm.
+
+Inviluppo e velocity continuano a modulare il cutoff. LP o LP+BP usa le modulazioni LP; HP o HP+BP usa le modulazioni HP. Solo BP oppure LP+HP (anche con tutte e tre le bande) usa la media in ottave delle modulazioni LP e HP, inclusi Key Follow, LFO, Arp e Micro Motion. Il depth BP degli LFO non viene raddoppiato. Cambiare motore del filtro reinizializza solo la sorgente interessata e può causare un transitorio durante una nota; cambiare le bande attive conserva lo stato.
+
+Prova Warm LP L1 On con Warm Cutoff L1 basso, tutti gli interruttori L2 Off e Warm BP Noise On. I 15 nuovi parametri supportano automazione e Parameter Locks del sequencer. Apri Filter Routing dall’elenco delle sezioni (Alt+D di default).
+
+About, Help in eight languages and six HTML manuals updated. Details: `Doc/RELEASE_NOTES_0.99.70.md`.
+
+---
+
+## LJuno-116 0.99.69 — 30 November 2026
 
 Edit Shortcuts now includes General (52 commands) and Sequencer (123 commands). Open it from the main Tab cycle. Left/Right switches lists; Up/Down selects a row. NVDA current-line reading reports the selected command and its keyboard and MIDI assignments. Direct Keyboard parameter keys announce the current value again on repeated presses. Individual section shortcuts are initially unassigned. Alt+Q opens/closes the sequencer by default. Enter learns keyboard or MIDI; Shift+Enter learns MIDI only. Delete clears keyboard; Shift+Delete clears MIDI. Alt+S searches by keyboard or MIDI without executing the command. Press Ctrl+Shift+F12 before capturing a literal Escape or Tab. Reset key restores the keyboard default; Reset all restores defaults and clears MIDI. OK saves; Cancel discards. Conflicts are context-aware. MIDI Learn supports Note On/Off, CC, Program Change, Pitch Bend and channel/polyphonic aftertouch. MIDI Mode offers Trigger, Increment, Decrement and Release for continuous controls. Trigger/Release cross 64 (8192 for pitch bend); direction modes use absolute values, not relative encoders. Consume MIDI is off by default. Commands operate only while the editor is open in the matching context; playback MIDI can also trigger them, so use a dedicated control channel/track. MIDI does not simulate host transport. Preferences remain local and separate from presets; direct Keyboard keys, native text editing, browser navigation and protected confirmations remain fixed. Explicit section assignments override cyclic section shortcuts; removing the assignment restores the fallback.
 

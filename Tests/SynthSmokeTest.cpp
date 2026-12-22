@@ -6,6 +6,7 @@
 #include "../Source/KeyboardScale.h"
 #include "../Source/TriangleTine.h"
 #include "../Source/ShortcutPreferences.h"
+#include "WarmFilterRenderTest.h"
 #include <BinaryData.h>
 
 #include <algorithm>
@@ -2978,6 +2979,16 @@ int main (int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
     if (argc == 2 && juce::String (argv[1]) == "--shortcut-settings-test")
         return testShortcutSettings();
+    if (argc == 2 && juce::String (argv[1]) == "--warm-filter-test")
+    {
+        auto processor = std::make_unique<LJuno116AudioProcessor>();
+        bool mapped = true;
+        auto set = [&] (const char* id, float value) {
+            mapped = setPlainValue (*processor, id, value) && mapped;
+        };
+        const bool passed = warmRenderTest::run (processor->parameters, set);
+        return passed && mapped ? 0 : 1;
+    }
     if (argc == 2 && juce::String (argv[1]) == "--linked-filter-test")
         return linkedFilterHostParametersWork() ? 0 : 1;
     if (argc == 3 && juce::String (argv[1]) == "--render-ui")

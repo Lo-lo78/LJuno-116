@@ -205,6 +205,21 @@ slider469:0<-8,8,0.01>LFO1 BP Noise
 slider470:0<-8,8,0.01>LFO2 BP L1
 slider471:0<-8,8,0.01>LFO2 BP L2
 slider472:0<-8,8,0.01>LFO2 BP Noise
+slider473:0<0,1,1{Off,On}>Warm LP L1
+slider474:0<0,1,1{Off,On}>Warm BP L1
+slider475:0<0,1,1{Off,On}>Warm HP L1
+slider476:1200<0,2047,1>Warm Cutoff L1
+slider477:0<0,15,0.1>Warm Resonance L1
+slider478:0<0,1,1{Off,On}>Warm LP L2
+slider479:0<0,1,1{Off,On}>Warm BP L2
+slider480:0<0,1,1{Off,On}>Warm HP L2
+slider481:1200<0,2047,1>Warm Cutoff L2
+slider482:0<0,15,0.1>Warm Resonance L2
+slider483:0<0,1,1{Off,On}>Warm LP Noise
+slider484:0<0,1,1{Off,On}>Warm BP Noise
+slider485:0<0,1,1{Off,On}>Warm HP Noise
+slider486:1200<0,2047,1>Warm Cutoff Noise
+slider487:0<0,15,0.1>Warm Resonance Noise
 """.strip().splitlines()
 
 LUA_PARAMETER_ALIASES = {
@@ -393,6 +408,7 @@ def regenerate_from_bundled_headers() -> None:
     PAGES_OUTPUT.write_text(pages, encoding="utf-8", newline="\n")
     ensure_ahdsr_pages()
     ensure_linked_filter_pages()
+    ensure_warm_filter_page()
     print(f"Checked-in catalogue: appended {len(additions)} VST3-only parameters")
 
 
@@ -457,6 +473,29 @@ def ensure_linked_filter_pages() -> None:
             replacement = (f'inline constexpr const char* page{page}Parameter{suffix}[] = {{ '
                            + ', '.join(f'"{cpp_string(item)}"' for item in entries) + ' };')
             pages = pages[:match.start()] + replacement + pages[match.end():]
+    PAGES_OUTPUT.write_text(pages, encoding="utf-8", newline="\n")
+
+
+def ensure_warm_filter_page() -> None:
+    pages = PAGES_OUTPUT.read_text(encoding="utf-8")
+    for suffix in ("Ids", "Names"):
+        pattern = rf'(?m)^inline constexpr const char\* page2Parameter{suffix}\[\] = \{{.*\}};'
+        match = re.search(pattern, pages)
+        if match is None:
+            raise RuntimeError("Missing Filter Routing page")
+        entries = re.findall(r'"([^"\n]+)"', match.group())
+        for source_index, source in enumerate(("L1", "L2", "Noise")):
+            start = 473 + source_index * 5
+            labels = [f"Warm {control} {source}" for control in ("LP", "BP", "HP", "Cutoff", "Resonance")]
+            ids = [f"slider{n:03d}" for n in range(start, start + 5)]
+            additions = ids if suffix == "Ids" else labels
+            anchor = ("slider399", "slider403", "slider407")[source_index] if suffix == "Ids" else f"HP Resonance {source}"
+            entries = [entry for entry in entries if entry not in additions]
+            pos = entries.index(anchor) + 1
+            entries[pos:pos] = additions
+        replacement = (f'inline constexpr const char* page2Parameter{suffix}[] = {{ '
+                       + ', '.join(f'"{cpp_string(item)}"' for item in entries) + ' };')
+        pages = pages[:match.start()] + replacement + pages[match.end():]
     PAGES_OUTPUT.write_text(pages, encoding="utf-8", newline="\n")
 
 
@@ -772,6 +811,7 @@ struct PageDescriptor
 
 """ + "\n".join(id_arrays + name_arrays) + "\n\ninline constexpr PageDescriptor pages[] = {\n" + "\n".join(page_rows) + "\n};\n}\n"
     PAGES_OUTPUT.write_text(pages_content, encoding="utf-8", newline="\n")
+    ensure_warm_filter_page()
     print(f"Generated {len(page_tables)} pages in {PAGES_OUTPUT}")
 
 

@@ -424,6 +424,19 @@ SynthEngine::Params SynthEngine::readParams (juce::AudioProcessorValueTreeState&
     p.highPassLayer1 = value (s, "slider109") >= 0.5f;
     p.highPassLayer2 = value (s, "slider129") >= 0.5f;
     p.highPassNoise = value (s, "slider286") >= 0.5f;
+    // Append-only VST parameters. Any combination of LP/BP/HP selects one
+    // Warm multimode filter for that source. Zero leaves the old DSP intact.
+    p.warmMask[0] = (value (s, "slider473") >= 0.5f ? warmFilter::lowPass : 0u)
+                  | (value (s, "slider474") >= 0.5f ? warmFilter::bandPass : 0u)
+                  | (value (s, "slider475") >= 0.5f ? warmFilter::highPass : 0u);
+    p.warmMask[1] = (value (s, "slider478") >= 0.5f ? warmFilter::lowPass : 0u)
+                  | (value (s, "slider479") >= 0.5f ? warmFilter::bandPass : 0u)
+                  | (value (s, "slider480") >= 0.5f ? warmFilter::highPass : 0u);
+    p.warmMask[2] = (value (s, "slider483") >= 0.5f ? warmFilter::lowPass : 0u)
+                  | (value (s, "slider484") >= 0.5f ? warmFilter::bandPass : 0u)
+                  | (value (s, "slider485") >= 0.5f ? warmFilter::highPass : 0u);
+    p.warmCutoff = { value (s, "slider476"), value (s, "slider481"), value (s, "slider486") };
+    p.warmResonance = { value (s, "slider477"), value (s, "slider482"), value (s, "slider487") };
     p.formantLayer1 = value (s, "slider167") >= 0.5f;
     p.formantLayer2 = value (s, "slider255") >= 0.5f;
     p.formantNoise = value (s, "slider287") >= 0.5f;
@@ -6121,9 +6134,31 @@ void SynthEngine::render (float& left, float& right, std::array<float, 8>& aux,
             }
         };
 
-        processLocalFilter (routedLayer1Left, routedLayer1Right, v.localFilters[0], 0);
-        processLocalFilter (routedLayer2Left, routedLayer2Right, v.localFilters[1], 1);
-        processLocalFilter (voiceLeft, voiceRight, v.localFilters[2], 2);
+        // A per-voice, per-source engine transition must not revive stale
+        // integrators. Reset just that source's old filters, not its formant,
+        // other sources or the shared envelope. Mask changes within Warm
+        // keep the same two integrators running.
+        const auto processSourceLocal = [&] (float& busLeft, float& busRight,
+                                             std::size_t sourceIndex)
+        {
+            auto& warm = v.warmFilters[sourceIndex];
+            const auto mask = p.warmMask[sourceIndex];
+            if (warm.select (mask))
+            {
+                v.localFilters[sourceIndex] = {};
+                auto& route = v.routedFilters[sourceIndex];
+                route.lowPassLeft = route.lowPassRight = {};
+                route.lowPass2Left = route.lowPass2Right = {};
+                route.highPassLeft = route.highPassRight = {};
+                route.lowPassCoefficientFrequency = route.lowPassCoefficientQ = -1.0f;
+                route.highPassCoefficientFrequency = route.highPassCoefficientQ = -1.0f;
+            }
+            if (mask == 0)
+                processLocalFilter (busLeft, busRight, v.localFilters[sourceIndex], sourceIndex);
+        };
+        processSourceLocal (routedLayer1Left, routedLayer1Right, 0);
+        processSourceLocal (routedLayer2Left, routedLayer2Right, 1);
+        processSourceLocal (voiceLeft, voiceRight, 2);
 
         if (p.formantEnabled)
         {
@@ -6284,7 +6319,9 @@ void SynthEngine::render (float& left, float& right, std::array<float, 8>& aux,
         }
         else
         {
-            if (! sourceFilterModulationActive)
+            const bool anyOriginalFilter = p.warmMask[0] == 0 || p.warmMask[1] == 0
+                                         || p.warmMask[2] == 0;
+            if (anyOriginalFilter && ! sourceFilterModulationActive)
             {
                 const auto lowPassNeedsUpdate = ! d.lowPassStatic || ! keyFollowSettled
                                              || pitchArpLowPassDynamic
@@ -6309,7 +6346,7 @@ void SynthEngine::render (float& left, float& right, std::array<float, 8>& aux,
                                                     std::size_t sourceIndex,
                                                     bool enabled)
             {
-                if (! enabled)
+                if (! enabled || p.warmMask[sourceIndex] != 0)
                     return;
                 const BiquadCoefficients* coefficients = &v.lowPassCoefficients;
                 if (sourceFilterModulationActive)
@@ -6340,7 +6377,7 @@ void SynthEngine::render (float& left, float& right, std::array<float, 8>& aux,
             processSourceLowPass (voiceLeft, voiceRight, v.routedFilters[2], 2,
                                   ! p.filterLayerRouting || p.lowPassNoise);
 
-            if (d.highPassEnabled)
+            if (anyOriginalFilter && d.highPassEnabled)
             {
                 if (! sourceFilterModulationActive)
                 {
@@ -6368,7 +6405,7 @@ void SynthEngine::render (float& left, float& right, std::array<float, 8>& aux,
                                                          std::size_t sourceIndex,
                                                          bool enabled)
                 {
-                    if (! enabled)
+                    if (! enabled || p.warmMask[sourceIndex] != 0)
                         return;
                     const BiquadCoefficients* coefficients = &v.highPassCoefficients;
                     if (sourceFilterModulationActive)
@@ -6399,6 +6436,32 @@ void SynthEngine::render (float& left, float& right, std::array<float, 8>& aux,
                                        v.routedFilters[2], 2,
                                        ! p.filterLayerRouting || p.highPassNoise);
             }
+            // The formant has already been processed using the existing
+            // routing. Warm replaces the local and main LP/HP for this source
+            // only, retaining the existing post-filter saturation/FX sends.
+            const auto processSourceWarm = [&] (float& busLeft, float& busRight,
+                                                std::size_t sourceIndex)
+            {
+                const auto mask = p.warmMask[sourceIndex];
+                if (mask == 0)
+                    return;
+                // Filter ADSR/velocity acts on every Warm mode. LP/HP's key
+                // follow, arp, Micro Motion and LFO movements select or share
+                // the one cutoff. Linked BP LFO is already in both destinations.
+                const auto lpMovement = commonLowPassOctaves - lpEnvelopeOctaves
+                                      + lowPassLfoOctaves[sourceIndex];
+                const auto hpMovement = commonHighPassOctaves + highPassLfoOctaves[sourceIndex];
+                const auto octaves = lpEnvelopeOctaves
+                                   + warmFilter::modulationOctaves (mask, lpMovement, hpMovement);
+                auto& warm = v.warmFilters[sourceIndex];
+                const auto cutoff = warm.effectiveCutoff (p.warmCutoff[sourceIndex], octaves);
+                warm.process (busLeft, busRight, mask, cutoff,
+                              p.warmResonance[sourceIndex], sampleRate);
+            };
+            processSourceWarm (routedLayer1Left, routedLayer1Right, 0);
+            processSourceWarm (routedLayer2Left, routedLayer2Right, 1);
+            processSourceWarm (voiceLeft, voiceRight, 2);
+
             // Post Filter acts on each *separate* source only, after its local
             // low/high-pass, optional formant and main low/high-pass. In the
             // routed filter path voiceLeft/voiceRight is Noise at this point;

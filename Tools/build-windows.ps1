@@ -89,3 +89,8 @@ ctest --test-dir $buildDirectory -C Release -R "^LJunoMidiCommandRouterTest$" --
 if ($LASTEXITCODE -ne 0) {
     throw "LJuno-116 TEST145 MIDI command routing regression failed (exit code $LASTEXITCODE)."
 }
+
+ctest --test-dir $buildDirectory -C Release -R "^LJunoWarmFilter" --output-on-failure
+if ($LASTEXITCODE -ne 0) {
+    throw "LJuno-116 0.99.70 Warm filter regression failed (exit code $LASTEXITCODE)."
+}

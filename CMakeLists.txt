@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LJuno116 VERSION 0.99.69 LANGUAGES C CXX)
+project(LJuno116 VERSION 0.99.70 LANGUAGES C CXX)
 
 # Keep the Windows plug-in self-contained: all project and JUCE targets use
 # the static MSVC C/C++ runtime instead of requiring the VC Redistributable.
@@ -62,6 +62,10 @@ target_sources(LJuno116 PRIVATE
     Source/SynthEngine.cpp
     Source/SynthEngine.h
     Source/LinkedFilterCutoff.h
+    Source/WarmFilter.h
+    Source/Biscot/SidFilterCore.h
+    Source/Biscot/SidLiveFilterCore.h
+    Source/Biscot/SidExactMemo.h
     Source/ChipNoiseState.h
     Source/HostPlayLfoReset.h
     Source/FreeLfoRandom.h
@@ -156,3 +160,11 @@ endif()
 add_executable(LJunoMidiCommandRouterTest Tests/MidiCommandRouterTests.cpp)
 target_compile_features(LJunoMidiCommandRouterTest PRIVATE cxx_std_20)
 add_test(NAME LJunoMidiCommandRouterTest COMMAND LJunoMidiCommandRouterTest)
+
+# 0.99.70: original Biscot 8580 Warm core and independent source routing.
+add_executable(LJunoWarmFilterCoreTest Tests/WarmFilterTests.cpp)
+target_compile_features(LJunoWarmFilterCoreTest PRIVATE cxx_std_20)
+add_test(NAME LJunoWarmFilterCore COMMAND LJunoWarmFilterCoreTest)
+if(LJUNO_BUILD_SMOKE_TEST)
+    add_test(NAME LJunoWarmFilterHost COMMAND LJuno116SmokeTest --warm-filter-test)
+endif()

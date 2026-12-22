@@ -48,6 +48,7 @@ jobs:
           python Tests/test143_keyboard_shortcut_refinement.py
           python Tests/test144_sequencer_shortcuts.py
           python Tests/test145_midi_command_shortcuts.py
+          python Tests/test146_warm_filters.py
           python Tests/test106e_legato_chain.py
           python Tests/test106f_length_recall.py
           python Tests/test107_64_patterns.py
@@ -87,7 +88,8 @@ jobs:
         with:
           # Historical: LJuno-116-0.99.66-SID-AY-Noise-Continuity-Windows-VST3
           # Historical: name: LJuno-116-0.99.67-Linked-Filters-Windows-VST3
-          name: LJuno-116-0.99.69-Keyboard-Theme-Edit-Shortcuts-Windows-VST3
+          # Historical: name: LJuno-116-0.99.69-Keyboard-Theme-Edit-Shortcuts-Windows-VST3
+          name: LJuno-116-0.99.70-Biscot-Warm-Filters-Windows-VST3
           path: LJuno-116-Windows-VST3.zip
           if-no-files-found: error
           retention-days: 14
